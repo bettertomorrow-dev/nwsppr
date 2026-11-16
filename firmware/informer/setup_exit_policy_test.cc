@@ -3,11 +3,6 @@
 #include <cassert>
 
 int main() {
-    assert(SelectSetupPendingAction(false, false) == SetupPendingAction::Probe);
-    assert(SelectSetupPendingAction(false, true) == SetupPendingAction::Save);
-    assert(SelectSetupPendingAction(true, false) == SetupPendingAction::Exit);
-    // A long-press exit latched while HTTP is busy discards an unclaimed action.
-    assert(SelectSetupPendingAction(true, true) == SetupPendingAction::Exit);
     assert(ShouldUpdateAfterSetup(SetupExit::Timetable, false, false));
     assert(!ShouldUpdateAfterSetup(SetupExit::Timetable, true, false));
     assert(!ShouldUpdateAfterSetup(SetupExit::Timetable, false, true));

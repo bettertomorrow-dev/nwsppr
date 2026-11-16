@@ -579,8 +579,8 @@ restart_ap:
             esp_netif_destroy_default_wifi(ap); ap = nullptr;
             if (esp_event_loop_delete_default() != ESP_OK) unsafe_setup();
             loop = false;
-            const auto action=SelectSetupPendingAction(session.exit_requested.load(),session.finalize);
-            if (action==SetupPendingAction::Exit) { exit=SetupExit::Timetable; break; }
+            // Claim only after HTTP joins; a claimed Save completes its writes.
+            if (session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             if(session.reset){
                 if(notice&&!notice("SETTINGS RESET","Saved connections cleared.",true,false))goto cleanup;
                 terminal_drawn=notice!=nullptr;

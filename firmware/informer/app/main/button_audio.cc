@@ -227,14 +227,12 @@ void worker(void *) {
           return ok;
         },
         [&]() {
-          {
-            stage = "dma_drain";
-            // Four 128-frame DMA buffers take 32 ms at 16 kHz.
-            int64_t left = (deadline - esp_timer_get_time()) / 1000;
-            if (left < 40)
-              return false;
-            vTaskDelay(pdMS_TO_TICKS(40));
-          }
+          stage = "dma_drain";
+          // Four 128-frame DMA buffers take 32 ms at 16 kHz.
+          int64_t left = (deadline - esp_timer_get_time()) / 1000;
+          if (left < 40)
+            return false;
+          vTaskDelay(pdMS_TO_TICKS(40));
           return true;
         },
         [&]() {

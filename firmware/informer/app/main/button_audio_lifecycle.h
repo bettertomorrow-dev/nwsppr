@@ -22,15 +22,8 @@ template <typename Init, typename Write, typename Drain, typename Cleanup,
 ButtonAudioResult RunButtonAudioLifecycle(Init init, Write write, Drain drain,
                                           Cleanup cleanup,
                                           Cancelled cancelled) {
-  bool ok = !cancelled() && init();
-  if (ok && !cancelled())
-    ok = write();
-  else
-    ok = false;
-  if (ok && !cancelled())
-    ok = drain();
-  else
-    ok = false;
+  const bool ok = !cancelled() && init() && !cancelled() && write() &&
+                  !cancelled() && drain();
   const bool cleaned = cleanup();
   return {ok, cleaned};
 }

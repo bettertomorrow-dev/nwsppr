@@ -1028,3 +1028,11 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
   and battery calibration remain unverified; this is not exhaustive hardware or
   unattended battery acceptance. Next useful work only if requested: those
   extended measurements/tests, or commit/review the current repository changes.
+
+## PR complexity review, 2026-11-16
+
+- PR #3 was rebased onto the current master, preserving its short AGENTS.md.
+- Ponytail review removed unused pending-action enum choices, a redundant drain
+  scope and repeated boolean lifecycle branches:20 fewer code/test lines with
+  the same operation/cancellation order and unconditional cleanup. Native checks
+  and whitespace checks passed. No device, flash or deployment operation.
