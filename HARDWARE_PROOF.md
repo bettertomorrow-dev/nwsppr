@@ -105,3 +105,90 @@ retained draft/editor, warning extension versus normal expiry, and final success
 and failure result screens before sleep. Confirm short-press update and four-second
 setup entry physically. Keep the existing retained panel-fault guard; a display
 fault ends drawing immediately.
+
+## Button audio, software readiness only, 2026-11-16
+
+The button audio implementation passed native checks and pinned production,
+diagnostic and timer-proof builds. Astra approved software readiness after a
+fresh review of shutdown-error propagation and first-submission cue freshness.
+No device access or flashing occurred. Earlier physical gesture/display results
+do not establish behavior of this candidate, which also includes the unflashed
+updated setup portal.
+
+Complete `firmware/informer/button-audio-README.md`'s supervised checklist after
+current device authorization. Confirm quiet/distinct30/60 ms cues, short release
+versus four-second threshold, no cue on long release, actual audible onset,
+power-switching pops, concurrent update/setup and silent timer/housekeeping.
+Native lifecycle checks do not prove MCU scheduling, driver timeouts, GPIO power
+isolation or sleep consumption. IDF internal teardown locks remain subject to
+the reviewed single-owner assumption. A failed shutdown must select the awake
+fallback, with no further amplifier enable and an attempted PA-off; GPIO failure
+cannot prove physical mute. Preserve the current panel-fault and rollback rules.
+
+## Audio diagnosis and production restoration, 2026-11-16
+
+The initial normal app updated the timetable but was silent. A panel-free proof
+recorded successful first PCM submission at13 ms and clean shutdown at73 ms,
+which did not establish analog output. A reviewed one-variable experiment added
+200 ms after PA enable, with I2S running and unchanged sound/gain/format. The
+user then heard the click and accepted its delay and volume. Successful short
+traces submitted PCM around220 ms and ended around273 ms; an actual long hold
+was classified at4.01 seconds and ended around293 ms. User confirmed the sound
+while holding differed from short. Several earlier attempted holds were below
+four seconds and must not be counted as long-gesture acceptance.
+
+The user requested the long cue a little louder. Final normal firmware keeps
+short samples unchanged at peak4096 and raises only long to5792, about3 dB in
+digital amplitude. Both modes now share the cancellable200 ms settling policy,
+150 ms initialization admission,350 ms first-write cutoff and500 ms I/O budget.
+The user-approved observed delay supersedes the original100 ms engineering
+target. Exact audible onset, minimum settling time and the analog component
+responsible remain unmeasured.
+
+All four builds, native tests and final independent Astra software review passed.
+Current panel guard was checked clear before restoring final normal app
+`4bef1cfe20d363185f29ed9e52cf18e3802a0998a1bb0fa24a05df0d6af163e3` at0x20000.
+Write verification and separate readback verification matched. No settings,
+bootloader, partition or guard writes. Normal-firmware sound/update/setup and
+new long level require final user observations; battery operation, injected
+hardware failures and electrical sleep behavior have not been revalidated for
+this final app. Physical acceptance is partial until those observations exist.
+
+The user subsequently confirmed the final normal short click and completed
+timetable update. Server telemetry corroborated a fresh request at
+`2026-11-16T16:49:37.088Z`. Final long/setup and louder-long comfort remain
+pending; no serial monitor was opened during the refresh.
+
+## Setup return and final gain, 2026-11-16
+
+The user requested another small long-only gain increase and a long hold during
+active Wi-Fi setup to return to the timetable. App
+`18670b7087567e1355db6ac665955eb3cc68294dd8df5304f03aa511596fb008`
+was flashed app-only and independently verified after current guard=0/CRC checks.
+Long peak is8192, short remains4096; short samples are locked unchanged by a
+native checksum. The setup-only watcher requires entry release and a new hold,
+plays one cue and latches a return request. Main finishes ongoing work, joins
+setup ownership, discards unsaved draft and fetches using saved settings.
+Native tests, all four pinned builds and fresh Astra review passed after fixing
+audio task-handle publication during cancellation.
+
+User confirmed both normal mode directions and sound work. Server observed
+fresh timetable requests at17:15:33.806Z and17:16:55.421Z, corroborating initial
+short update and setup return. Five battery round trips have been requested and
+remain pending. Actual dirty-draft/claimed-write/busy-probe races, injected driver
+failures and electrical sleep behavior are not established by this functional
+check; their current evidence is native helpers and source review.
+
+The user subsequently confirmed all five requested battery-powered round trips
+passed, including comfortable sound and no extra click on release, and
+reconnected USB after the last completed refresh. This verifies the observed
+mode/audio behavior and repeated battery operation on the installed normal app.
+It does not measure current, electrical fault isolation, exact audible onset or
+runtime. Dirty-draft/claimed-write/busy-probe hardware races and injected driver
+failures remain untested; native helpers and independent source review cover
+their implemented policy. No further flashing or fault recovery was performed.
+
+Final Astra evidence review approved the implemented functional scope with no
+blocking changes and verified all78 source hashes against the build receipt.
+The limitations above remain; approval does not establish exhaustive hardware
+fault acceptance or unattended battery readiness.

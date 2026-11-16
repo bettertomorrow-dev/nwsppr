@@ -1,4 +1,5 @@
 #include "network_fetch.h"
+#include "app/main/button_audio.h"
 #include "config_store.h"
 #include "frame_validation.h"
 #include <cstdio>
@@ -18,11 +19,13 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
 namespace {
 constexpr EventBits_t kIp = 1, kFail = 2;
+[[noreturn]] void unsafe_network() { DisableButtonAudio(); ESP_LOGE("network", "Network shutdown failed; staying awake"); for (;;) vTaskDelay(pdMS_TO_TICKS(1000)); }
 void wifi_event(void* arg, esp_event_base_t base, int32_t id, void*) {
     auto group = static_cast<EventGroupHandle_t>(arg);
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) xEventGroupSetBits(group, kIp);
@@ -170,12 +173,14 @@ static FetchError connect_candidate(const char* ssid, const char* password, cons
     wifi_ok = true;
     result = wifi_only ? FetchError::ok : request_frame(address, host, token, buffer, mv, percent, snapshotEpoch);
 cleanup:
-    if (started) { esp_wifi_disconnect(); esp_wifi_stop(); }
-    if (wh) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wh);
-    if (ih) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ih);
-    if (wifi) esp_wifi_deinit();
+    // A failed teardown may leave an event callback owning group. Keep the
+    // entire context alive and awake rather than destroy it or start new work.
+    if (started) { esp_wifi_disconnect(); if (esp_wifi_stop() != ESP_OK) unsafe_network(); }
+    if (wh && esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wh) != ESP_OK) unsafe_network();
+    if (ih && esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ih) != ESP_OK) unsafe_network();
+    if (wifi && esp_wifi_deinit() != ESP_OK) unsafe_network();
     if (netif) esp_netif_destroy_default_wifi(netif);
-    if (loop) esp_event_loop_delete_default();
+    if (loop && esp_event_loop_delete_default() != ESP_OK) unsafe_network();
     vEventGroupDelete(group);
     return result;
 }

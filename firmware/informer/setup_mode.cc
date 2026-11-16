@@ -1,4 +1,9 @@
 #include "setup_mode.h"
+#include "setup_button.h"
+#include "setup_exit_policy.h"
+#include "app/main/button_audio.h"
+#include "driver/rtc_io.h"
+#include "esp_log.h"
 #include "setup_form.h"
 #include "setup_session.h"
 #include "setup_scan.h"
@@ -33,7 +38,7 @@ using namespace informer::setup_detail;
 constexpr int64_t timeout_us = 300LL * 1000000;
 struct Session {
     std::atomic<int64_t> activity{0};
-    std::atomic<bool> finished{false}, pending{false};
+    std::atomic<bool> finished{false}, pending{false}, exit_requested{false};
     SetupCandidate candidate{};
     DraftSession draft{};
     TestResult outcome{};
@@ -57,6 +62,46 @@ struct Session {
     ScanResults scan_results{};
     const char* result = "Waiting for a test.";
 };
+struct ButtonWatch {
+    Session* session;
+    std::atomic<bool> stop{false}, done{false}, failed{false};
+};
+[[noreturn]] void unsafe_setup() {
+    DisableButtonAudio();
+    ESP_LOGE("setup", "Setup shutdown failed; staying awake");
+    for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+}
+void watch_button(void* arg) {
+    auto* watch=static_cast<ButtonWatch*>(arg);
+    if (!StopButtonAudio()) { watch->failed.store(true); watch->done.store(true); vTaskDelete(nullptr); return; }
+    SetupButtonState state;
+    bool audio_started=false, dispatched=false;
+    while (!watch->stop.load()) {
+        auto event=state.sample(rtc_gpio_get_level(GPIO_NUM_0)!=0,esp_timer_get_time());
+        if (event==SetupButtonEvent::Press) {
+            audio_started=StartButtonAudio();
+            if (watch->stop.load()) break;
+        } else if (event==SetupButtonEvent::ShortRelease) {
+            if (audio_started && !StopButtonAudio()) { watch->failed.store(true); break; }
+            audio_started=false;
+        } else if (event==SetupButtonEvent::Long) {
+            if (watch->stop.load()) break;
+            if (audio_started) { TryPlayButtonCue(ButtonCue::Long); ReleaseButtonAudioBatteryGate(); dispatched=true; }
+            watch->session->exit_requested.store(true);
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (audio_started && !dispatched && !StopButtonAudio()) watch->failed.store(true);
+    watch->done.store(true);
+    vTaskDelete(nullptr);
+}
+void join_button(ButtonWatch& watch) {
+    watch.stop.store(true);
+    const int64_t deadline=esp_timer_get_time()+2000000;
+    while (!watch.done.load() && esp_timer_get_time()<deadline) vTaskDelay(pdMS_TO_TICKS(10));
+    if (!watch.done.load() || watch.failed.load()) unsafe_setup();
+}
 void secure_clear(void* data, size_t length) {
     volatile unsigned char* p = static_cast<volatile unsigned char*>(data);
     while (length--) *p++ = 0;
@@ -129,6 +174,7 @@ esp_err_t read_body(httpd_req_t* req, char* body) {
 // The HTTP task owns draft and results. The main task touches them only after httpd_stop joins it.
 bool post(httpd_req_t* req, char* body, FormField* fields, size_t count) {
     if(guard(req)!=ESP_OK) return false;
+    if(static_cast<Session*>(req->user_ctx)->exit_requested.load()) { error(req,"409 Conflict","setup_exiting"); return false; }
     char origin[80]{}; esp_err_t o=httpd_req_get_hdr_value_str(req,"Origin",origin,sizeof origin);
     if(o!=ESP_ERR_NOT_FOUND && (o!=ESP_OK || std::strcmp(origin,"http://192.168.4.1"))) {
         error(req,"403 Forbidden","invalid_origin"); return false;
@@ -139,6 +185,7 @@ bool post(httpd_req_t* req, char* body, FormField* fields, size_t count) {
        std::strcmp(type,"application/x-www-form-urlencoded")) { error(req,"400 Bad Request","invalid_request"); return false; }
     if(read_body(req,body)!=ESP_OK) { error(req,"408 Request Timeout","request_timeout"); return false; }
     if(expired(static_cast<Session*>(req->user_ctx))) { secure_clear(body,2049); error(req,"410 Gone","session_expired"); return false; }
+    if(static_cast<Session*>(req->user_ctx)->exit_requested.load()) { secure_clear(body,2049); error(req,"409 Conflict","setup_exiting"); return false; }
     if(std::memchr(body,0,req->content_len)) { secure_clear(body,2049); error(req,"400 Bad Request","invalid_form"); return false; }
     // Check the nonce independently so missing and invalid nonce receive 403.
     char nonce[33]{}; bool found=false;
@@ -386,19 +433,22 @@ esp_err_t finish(httpd_req_t* req) {
 }
 } // namespace
 
-bool run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, SetupNotice notice,int battery_percent,int battery_mv) {
-    if (!probe || !draw) return false;
+SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, SetupNotice notice,int battery_percent,int battery_mv) {
+    if (!probe || !draw) return SetupExit::Fault;
     bool ok = false, loop = false, wifi = false, started = false;
     esp_netif_t* ap = nullptr;
     esp_netif_t* station = nullptr;
     esp_event_handler_instance_t scan_handler = nullptr;
     httpd_handle_t server = nullptr;
     int dns_fd = -1;
-    bool result_pending=false;
+    bool result_pending=false, terminal_drawn=false;
     esp_netif_dns_info_t dns_info{};
     uint8_t offer_dns = 1;
     sockaddr_in dns_addr{};
     Session session;
+    ButtonWatch watch{&session};
+    bool watcher_started=false;
+    SetupExit exit=SetupExit::Sleep;
     session.wifi_probe=wifi_probe;session.battery_percent=battery_percent;session.battery_mv=battery_mv;
     char ssid[24] = {}, password[17] = {};
     esp_netif_ip_info_t ip = {};
@@ -443,6 +493,8 @@ bool run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, SetupNot
     for (unsigned i = 0; i < sizeof(nonce); ++i) std::snprintf(session.id + i * 2, 3, "%02x", nonce[i]);
     std::memset(nonce,0,sizeof nonce);
     bootloader_random_disable();
+    if (xTaskCreate(watch_button,"setup_button",3072,&watch,5,nullptr)!=pdPASS) goto cleanup;
+    watcher_started=true;
     std::memcpy(session.own_ssid,ssid,sizeof ssid);
     session.scan_lock=xSemaphoreCreateMutex();
     if (!session.scan_lock) goto cleanup;
@@ -455,6 +507,8 @@ bool run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, SetupNot
     }
     if (esp_netif_init() != ESP_OK) goto cleanup;
 restart_ap:
+    if (watch.failed.load()) unsafe_setup();
+    if (session.exit_requested.load()) { ok=true; exit=SetupExit::Timetable; goto cleanup; }
     if (esp_event_loop_create_default() != ESP_OK) goto cleanup;
     loop = true;
     ap = esp_netif_create_default_wifi_ap();
@@ -492,35 +546,44 @@ restart_ap:
         if (!draw(ssid, password, "Join Wi-Fi and open http://192.168.4.1/")) goto cleanup;
 
     }
+    if (watch.failed.load()) unsafe_setup();
+    if (session.exit_requested.load()) { ok=true; exit=SetupExit::Timetable; goto cleanup; }
     if (result_pending) {
         if (!draw(ssid,password,session.result)) goto cleanup;
         result_pending=false;
     }
+    if (watch.failed.load()) unsafe_setup();
+    if (session.exit_requested.load()) { ok=true; exit=SetupExit::Timetable; goto cleanup; }
     session.activity.store(esp_timer_get_time());++session.ap_generation;
     if (httpd_start(&server, &http) != ESP_OK) goto cleanup;
     for (const auto& route : routes) {
         if (httpd_register_uri_handler(server, &route) != ESP_OK) goto cleanup;
     }
     while (!session.finished.load() && (session.pending.load() || !expired(&session))) {
+        if (watch.failed.load()) unsafe_setup();
+        if (session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
         if (session.pending.load()) {
             // httpd_stop joins the handler before session data or networking is touched.
-            if (httpd_stop(server) != ESP_OK) goto cleanup;
+            if (httpd_stop(server) != ESP_OK) unsafe_setup();
             server = nullptr;
             close(dns_fd); dns_fd = -1;
             xSemaphoreTake(session.scan_lock,portMAX_DELAY); stop_scan(&session); xSemaphoreGive(session.scan_lock);
-            if (session.scan_fault.load()) goto cleanup;
-            if (scan_handler && esp_event_handler_instance_unregister(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,scan_handler)!=ESP_OK) goto cleanup;
+            if (session.scan_fault.load()) unsafe_setup();
+            if (scan_handler && esp_event_handler_instance_unregister(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,scan_handler)!=ESP_OK) unsafe_setup();
             scan_handler=nullptr;
-            if (esp_wifi_stop() != ESP_OK) goto cleanup;
+            if (esp_wifi_stop() != ESP_OK) unsafe_setup();
             started = false;
-            if (esp_wifi_deinit() != ESP_OK) goto cleanup;
+            if (esp_wifi_deinit() != ESP_OK) unsafe_setup();
             wifi = false;
             esp_netif_destroy_default_wifi(station); station = nullptr;
             esp_netif_destroy_default_wifi(ap); ap = nullptr;
-            if (esp_event_loop_delete_default() != ESP_OK) goto cleanup;
+            if (esp_event_loop_delete_default() != ESP_OK) unsafe_setup();
             loop = false;
+            const auto action=SelectSetupPendingAction(session.exit_requested.load(),session.finalize);
+            if (action==SetupPendingAction::Exit) { exit=SetupExit::Timetable; break; }
             if(session.reset){
                 if(notice&&!notice("SETTINGS RESET","Saved connections cleared.",true,false))goto cleanup;
+                terminal_drawn=notice!=nullptr;
                 session.finished.store(true);session.pending.store(false);break;
             }
             bool ws=false,ss=false;
@@ -531,9 +594,15 @@ restart_ap:
                 const bool nvs_ok=nvs_flash_init()==ESP_OK;ws=nvs_ok&&SaveWifiProfile(wp)==ESP_OK;ss=nvs_ok&&SaveServerProfile(sp)==ESP_OK;
                 secure_clear(&wp,sizeof wp);secure_clear(&sp,sizeof sp);
             }
+            if(watch.failed.load()) unsafe_setup();
+            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             if((!session.finalize||(ws&&ss))&&notice&&!notice("CONNECTING",session.candidate.ssid,false,!session.finalize))goto cleanup;
+            if(watch.failed.load()) unsafe_setup();
+            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             SetupProbeResult r={false,false,"Could not save settings."};
             if(!session.finalize||(ws&&ss))r=session.wifi_only?session.wifi_probe(session.candidate):probe(session.candidate);
+            if(watch.failed.load()) unsafe_setup();
+            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             session.outcome.record(r.wifi_ok,r.server_ok,ws,ss);
             if(session.wifi_only)session.outcome.record_wifi(r.wifi_ok);
             else if(!session.finalize)session.outcome.error=!r.wifi_ok?"wifi_failed":!r.server_ok?"server_failed":"";
@@ -543,6 +612,7 @@ restart_ap:
                 const char* detail=!ws||!ss?"Could not save settings.":!r.wifi_ok?"Wi-Fi connection failed.":!r.server_ok?"Server connection failed.":"Your display is ready.";
                 secure_clear(&session.candidate,sizeof session.candidate);
                 if(notice&&!notice(success?"SETUP COMPLETE":"SETUP FAILED",detail,true,false))goto cleanup;
+                terminal_drawn=notice!=nullptr;
                 session.finished.store(true);session.pending.store(false);break;
             }
             secure_clear(&session.candidate,sizeof session.candidate);
@@ -552,27 +622,34 @@ restart_ap:
             goto restart_ap;
         }
         service_scan(&session);
-        if (session.scan_fault.load()) goto cleanup;
+        if (session.scan_fault.load()) unsafe_setup();
         drain_dns(dns_fd);
         vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    if (watch.failed.load()) unsafe_setup();
+    if (session.exit_requested.load()) exit=SetupExit::Timetable;
+    if (ShouldDrawSetupClosed(session.exit_requested.load(),terminal_drawn,notice!=nullptr)) {
+        if (!notice(session.finished.load()?"SETUP CLOSED":"SETUP TIMED OUT", "Setup has ended.", true, false)) goto cleanup;
     }
     ok = true;
 cleanup:
     if (dns_fd >= 0) close(dns_fd);
-    if (server && httpd_stop(server) != ESP_OK) ok = false;
+    if (watcher_started) join_button(watch);
+    if (ok && session.exit_requested.load()) exit=SetupExit::Timetable;
+    if (server && httpd_stop(server) != ESP_OK) unsafe_setup();
     if (session.scan_lock) { xSemaphoreTake(session.scan_lock,portMAX_DELAY); stop_scan(&session); xSemaphoreGive(session.scan_lock); }
-    if (session.scan_fault.load()) ok=false;
-    if (scan_handler && esp_event_handler_instance_unregister(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,scan_handler)!=ESP_OK) ok = false;
-    if (started && esp_wifi_stop() != ESP_OK) ok = false;
-    if (wifi && esp_wifi_deinit() != ESP_OK) ok = false;
+    if (session.scan_fault.load()) unsafe_setup();
+    if (scan_handler && esp_event_handler_instance_unregister(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,scan_handler)!=ESP_OK) unsafe_setup();
+    if (started && esp_wifi_stop() != ESP_OK) unsafe_setup();
+    if (wifi && esp_wifi_deinit() != ESP_OK) unsafe_setup();
     if (station) esp_netif_destroy_default_wifi(station);
     if (ap) esp_netif_destroy_default_wifi(ap);
-    if (loop && esp_event_loop_delete_default() != ESP_OK) ok = false;
+    if (loop && esp_event_loop_delete_default() != ESP_OK) unsafe_setup();
     secure_clear(&session.candidate, sizeof(session.candidate));
     session.draft.wipe();
     if (session.scan_lock) vSemaphoreDelete(session.scan_lock);
     std::memset(ssid, 0, sizeof(ssid));
     std::memset(password, 0, sizeof(password));
     std::memset(&config, 0, sizeof(config));
-    return ok;
+    return ok ? exit : SetupExit::Fault;
 }

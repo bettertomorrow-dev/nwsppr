@@ -1,3 +1,5 @@
+#include "button_audio.h"
+#include "esp_timer.h"
 #include <cstdlib>
 #include <cstdio>
 #include <ctime>
@@ -170,11 +172,51 @@ static BatteryDecision sample_battery() {
     if (decision.state!=BatteryState::Unknown) state.battery=int(decision.state);
     return decision;
 }
+#ifdef INFORMER_AUDIO_PROOF
+static void run_audio_proof() {
+    rtc_gpio_init(GPIO_NUM_0);
+    rtc_gpio_set_direction(GPIO_NUM_0, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pullup_en(GPIO_NUM_0);
+    rtc_gpio_pulldown_dis(GPIO_NUM_0);
+    const int64_t end = esp_timer_get_time() + 300LL * 1000000;
+    ESP_LOGI("audio_proof", "Ready for five minutes; release BOOT before each gesture");
+    while (esp_timer_get_time() < end) {
+        // Wait for release first; a hold can never produce a second cue.
+        while (!rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time() < end) delay(10);
+        while (rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time() < end) delay(10);
+        if (esp_timer_get_time() >= end) break;
+        const bool started = StartButtonAudio();
+        const int64_t hold_start = esp_timer_get_time();
+        while (!rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time() - hold_start < 4000000)
+            delay(10);
+        const int held = int((esp_timer_get_time() - hold_start) / 1000);
+        const ButtonCue cue = ButtonCueForHeldMs(held);
+        TryPlayButtonCue(cue);
+        const int64_t adc_start = esp_timer_get_time();
+        const BatteryReading reading = MeasureBattery();
+        const int64_t adc_us = esp_timer_get_time() - adc_start;
+        ReleaseButtonAudioBatteryGate();
+        const bool stopped = StopButtonAudio();
+        ESP_LOGI("audio_proof", "gesture=%s held_ms=%d task=%d adc_us=%lld adc_ok=%d stopped=%d",
+                 cue == ButtonCue::Long ? "long" : "short", held, started,
+                 static_cast<long long>(adc_us), reading.mv >= 0, stopped);
+        if (!stopped) {
+            ESP_LOGE("audio_proof", "Audio shutdown failed; staying awake");
+            while (true) delay(1000);
+        }
+    }
+    ESP_LOGI("audio_proof", "Window ended; audio off, reset to test again");
+    while (true) delay(1000);
+}
+#endif
 extern "C" void app_main() {
     output(GPIO_NUM_17, 1);
     output(GPIO_NUM_6, 0);
     output(GPIO_NUM_42, 0); output(GPIO_NUM_46, 0); output(GPIO_NUM_3, 1);
     gpio_deep_sleep_hold_en();
+#ifdef INFORMER_AUDIO_PROOF
+    run_audio_proof();
+#endif
     auto reset = esp_reset_reason(); auto wake = esp_sleep_get_wakeup_cause();
 #ifdef INFORMER_DIAGNOSTIC
     for (auto &v: rec) v=-1;
@@ -234,7 +276,15 @@ extern "C" void app_main() {
 #endif
     } else {
         bool manual = wake == ESP_SLEEP_WAKEUP_EXT0, setup = false;
-        if (manual) { int held = 0; while (!rtc_gpio_get_level(GPIO_NUM_0) && held < 4000) { delay(10); held += 10; } setup = held >= 4000;
+#ifndef INFORMER_DIAGNOSTIC
+        if (manual) StartButtonAudio();
+#endif
+        if (manual) { const int64_t hold_start=esp_timer_get_time();
+            while (!rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time()-hold_start < 4000000) delay(10);
+            int held=int((esp_timer_get_time()-hold_start)/1000); setup = held >= 4000;
+#ifndef INFORMER_DIAGNOSTIC
+            TryPlayButtonCue(ButtonCueForHeldMs(held));
+#endif
 #ifdef INFORMER_DIAGNOSTIC
             rec[HELD_MS]=held;
 #endif
@@ -251,6 +301,9 @@ extern "C" void app_main() {
 #endif
         if (!panel_fault && (manual || setup || due)) {
             if (!due) decision=sample_battery();
+#ifndef INFORMER_DIAGNOSTIC
+            if (manual) ReleaseButtonAudioBatteryGate();
+#endif
             frame = static_cast<uint8_t*>(malloc(kFrameSize));
 #ifndef INFORMER_DIAGNOSTIC
             if (frame && manual && !panel_fault && (decision.config_error ||
@@ -270,13 +323,30 @@ extern "C" void app_main() {
             if (frame && !setup && manual && !decision.alert && !BatteryBlocksUpdate(decision,static_cast<BatteryState>(state.battery))) update();
 #else
             if (frame && !panel_fault && !BatteryBlocksUpdate(decision,static_cast<BatteryState>(state.battery))) {
-                if (setup) run_setup(probe, draw_setup, probe_wifi, draw_setup_notice, battery.percent, battery.mv);
-                else if (manual && !decision.alert) update();
+                if (setup) {
+                    ESP_LOGI("button_audio", "setup_start_us=%lld", static_cast<long long>(esp_timer_get_time()));
+                    const auto result=run_setup(probe, draw_setup, probe_wifi, draw_setup_notice, battery.percent, battery.mv);
+                    if (ShouldUpdateAfterSetup(result,panel_fault,
+                        BatteryBlocksUpdate(decision,static_cast<BatteryState>(state.battery)))) update();
+                } else if (manual && !decision.alert) {
+                    ESP_LOGI("button_audio", "update_start_us=%lld", static_cast<long long>(esp_timer_get_time()));
+                    update();
+                }
             }
 #endif
             free(frame); frame = nullptr;
+        } else {
+#ifndef INFORMER_DIAGNOSTIC
+            if (manual) ReleaseButtonAudioBatteryGate();
+#endif
         }
     }
+#ifndef INFORMER_DIAGNOSTIC
+    if (!StopButtonAudio()) {
+        ESP_LOGE("informer", "Audio shutdown failed; staying awake");
+        while (true) delay(1000);
+    }
+#endif
     if (!state.release) { int waited=0; while (!rtc_gpio_get_level(GPIO_NUM_0) && waited<2000) { delay(10); waited+=10; } state.release = !rtc_gpio_get_level(GPIO_NUM_0); }
     const auto ext_error=esp_sleep_enable_ext0_wakeup(GPIO_NUM_0,state.release ? 1 : 0);
     const int64_t remaining=state.deadline-now();

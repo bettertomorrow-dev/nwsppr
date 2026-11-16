@@ -704,3 +704,327 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 
 - Hide the relative-time badge when departureAt is more than 3,600 seconds after fetchedAt; keep the scheduled time visible. Exactly one hour still shows 60m.
 - Verification: renderer test suite passed, including the one-hour boundary. No device behavior changed or tested.
+
+## Button audio proposal, 2026-11-16
+
+- User requested quiet, distinct sounds for short BOOT clicks and long holds, immediately upon gesture recognition, and asked about concurrent playback. This turn is discussion/source inspection; no audio implementation, build or flash.
+- Pinned upstream board source configures an ES8311 codec with I2S output, audio power GPIO42 and amplifier GPIO46. Informer startup currently disables both. Speaker output, quiet gain, startup latency and pop-free shutdown have not been verified on our unit.
+- Proposed: one brief soft click on short-press release and a distinct slightly longer/lower click at the current four-second setup threshold, once per hold, with no subsequent short click. Deep-sleep boot and codec startup add latency; physical measurements are needed before promising immediate audible feedback.
+- Use a small FreeRTOS audio worker notified without waiting by gesture handling, with embedded PCM and I2S DMA. Keep networking/display independent of audio success, use bounded playback/shutdown, and disable amplifier/codec before deep sleep. Timer and release-housekeeping wakes stay silent with audio off. No upstream voice/AI stack is needed.
+- Next useful step for audio: a low-volume on-device playback/latency proof, including amplifier startup/shutdown pops and concurrent update/setup behavior, before integrating it into normal firmware.
+
+- User invoked `$orchestrate plan sup`. Supervisor-approved implementation plan:
+  `/tmp/nwsppr-button-audio-plan-q3OAXWzf/plan.md`. Codex roles resolved to Sol,
+  Terra, Luna and Astra. A later build must resolve models again and require
+  Supervisor review of implementation and final acceptance.
+- Plan starts without prewarming: audio worker waits with hardware off, accepts
+  a zero-wait gesture event and initializes only after existing ADC sampling
+  completes or is explicitly skipped. Both cue types have recognition-relative
+  deadlines and stale expiry. The existing codec adapter's 1000 ms write timeout
+  needs resolution before integration. Quietness, actual latency, pops and sleep
+  power remain physical acceptance items. Planning performed no firmware changes,
+  build, device access or flashing; implementation requires a build invocation.
+
+## Button audio build, 2026-11-16
+
+- User invoked `$orchestrate build` against the approved audio plan. Sol
+  orchestrated, Terra implemented and Luna added independent native checks.
+  Astra's fresh final review approved software readiness after cleanup-error
+  propagation and first-submission stale checks were fixed. Physical feature
+  acceptance remains pending; no device access or flashing occurred.
+- Added one FreeRTOS audio owner for manual BOOT gestures. Short cue is 30 ms
+  at a 1 kHz triangular carrier; long cue is 60 ms at 500 Hz. Both use a short
+  envelope, peak4096 PCM and fixed -20 dB codec volume request as conservative
+  starting settings, not measured acoustic loudness. `kButtonAudioPeak` is the
+  build-time calibration constant. Hold classification now uses monotonic elapsed
+  time and retains the four-second setup threshold and quick-release wake path.
+- Recognition notification has zero wait. Audio power/init waits for existing
+  ADC sampling or explicit skip; network/setup do not join playback. Cold boot,
+  automatic setup, timer checks, housekeeping and diagnostic images stay silent.
+  Existing battery/panel/storage vetoes remain authoritative.
+- Vendored only the Apache-2.0 ES8311 codec/volume subset of esp_codec_dev1.5.4,
+  with original paths and11 verified source/license hashes. Direct Philips I2S
+  TX uses zero-initialized, automatically cleared DMA. Four128-frame buffers
+  have32 ms capacity at16 kHz; a40 ms final drain follows successful writes.
+  I2C operations latch first failure, use short finite timeouts and a500 ms I/O
+  budget. First submission rechecks the150 ms freshness window. These are
+  software budgets, not measured audible or hard real-time guarantees.
+- Shutdown separates cue failure from quiescence. Driver/GPIO cleanup errors
+  prevent sleep; unresolved producers retain supply/pins. Permanent cancellation
+  and amp-enable share a lock. Stop has its own500 ms wait budget and attempts
+  PA-off before quiet-awake fallback. GPIO errors cannot establish physical
+  mute. IDF teardown has internal unbounded waits; sole-worker ownership is the
+  audited uncontended-lock assumption, not proof of a hard cleanup deadline.
+- Native checks pass, including threshold/quick-release classification, cue
+  freshness for short/long sounds, ADC state gate, no second cue, waveform
+  duration/envelope, production lifecycle ordering/failure/cancellation and
+  separate cleanup failure. Sol and Astra independently reran the native suite.
+  Production, diagnostic and timer-proof builds passed in the pinned IDF6 image;
+  whitespace checks passed. Existing wake API deprecation warning remains.
+  Monotonic logs distinguish recognition, amp enable, first submission and
+  action entry; submission is not audible onset.
+- Reviewed app and hashes are recorded privately in
+  `~/.local/state/nwsppr/button-audio-build.json`. Device checklist and timing
+  limitations are in `firmware/informer/button-audio-README.md`. Next step:
+  current explicit authorization for app-only flashing and supervised listening,
+  onset/pops/concurrent update/setup and shutdown tests. The candidate includes
+  the previously unflashed updated setup portal. Preserve actual installed-app
+  rollback and all panel guards; do not clear faults for audio acceptance.
+
+- The user explicitly authorized flashing the reviewed app and supervised sound
+  tests, including the updated setup portal. This authorization persists; do not
+  ask again for the same run. Preflight rechecked candidate SHA-256
+  `e1097c288fcdad16a5be915effc49a4002a2d18ddfb92f8335980bb3eb8ef006`
+  and all recorded source hashes: match. No Espressif USB device, ttyACM/ttyUSB
+  port or `/dev/serial/by-id` entry was present. Asked the user to connect the
+  USB data cable and enter download mode using RESET-first, then BOOT, release
+  RESET, wait two seconds, release BOOT. No flash or serial operation occurred.
+  Next: detect the device, restore serial ACL if needed, back up/verify current
+  flash while kept in bootloader, check partition/OTA/panel guard metadata, then
+  app-only write/verification. Existing panel-fault restrictions remain in force.
+
+- User connected NOTE4C in download mode. USB identity matched the recorded
+  unit and serial access was available without sudo. Saved current16 MiB flash
+  privately as `~/.local/state/nwsppr/button-audio-device/before-16MiB.bin`,
+  SHA-256 `5245fad3a37ac51c875e51285795f99bf970ab7ac8d0d8399e16ac17e6c3e46f`.
+  esptool verified the entire backup against the device while held in bootloader.
+  Pinned Espressif NVS parser checks passed; panel_fault=0, active OTA slot0,
+  and partition bytes exactly match the build. The installed app partition was
+  also extracted for rollback; private preflight/receipt JSON records its hash.
+- Flashed reviewed audio app `e1097c288fcd…`,984448 bytes at0x20000 only.
+  Write hash and a separate verify-flash both matched. Sent hard reset via RTS.
+  No NVS/bootloader/partition write or fault clear. Startup behavior has not yet
+  been observed. Asked the user for one short BOOT press and to report click,
+  pops/delay and completed timetable refresh. Do not reopen serial during a
+  refresh; earlier serial openings reset this unit. Sound/display acceptance and
+  subsequent long-press testing remain pending. Private logs/receipt are under
+  `~/.local/state/nwsppr/button-audio-device/`.
+
+- First audio acceptance attempt: user reported no response and no display
+  update. Server telemetry showed no new frame request. A single private serial
+  capture then reported `USB_UART_CHIP_RESET`, `DOWNLOAD(USB/UART0)` and
+  `waiting for download`, with no panic. Opening serial is itself a reset
+  intervention on this unit, so this does not prove the pre-capture boot mode.
+  All serial tools were closed. Asked the user to briefly press physical RESET
+  with BOOT released, wait five seconds, then try one short BOOT press. No
+  firmware/NVS changes or guard clears were made during this diagnosis. Physical
+  reset/application startup and sound/display outcome remain pending.
+
+- After physical RESET with BOOT released, the user confirmed timetable updates
+  but no click. Server telemetry confirms a fresh request at15:45:32Z on
+  2026-11-16. A subsequent attempt to open serial found no tty because the
+  successful production wake had returned to sleep. No audio failure cause is
+  established by these observations.
+- Preparing a separately reviewed panel-free awake audio proof, permitted by
+  the approved plan and existing flash/test authorization. It exercises the
+  actual worker/ADC gate for five minutes without NVS/panel/network startup;
+  logging identifies failure stage/first I2C error/stale cue and timing. No
+  volume/format/deadline changes yet. User re-entered RESET-first download mode;
+  fresh private64 KiB config snapshot CRCs pass and panel_fault remains0. The
+  proof is not evidence of wake latency or concurrent timetable/setup behavior;
+  restore production after audio diagnosis and repeat integrated tests.
+
+- Astra independently approved awake proof artifact SHA-256
+  `4999d9808ce649a65b127ba827d6bdab5ed30fcfe2e1dc84fe2c39fd0cb7d310`,
+  237856 bytes. Clean proof/production builds and native checks passed. Flashed
+  only0x20000 and independently verified matching digest; device currently has
+  the temporary audio proof, not production. No NVS/guard writes. Continuous
+  capture runs privately in `button-audio-device/audio-proof-live.log`; asked
+  user to tap physical RESET with BOOT released, wait five seconds and make one
+  short BOOT press. Screen is expected to stay unchanged. Need inspect diagnostic
+  output and user sound report, then restore production after diagnosis. The
+  proof remains awake after its test window and does not restore itself.
+
+- User reported silence in the audio proof. The original serial reader
+  disconnected on physical RESET/USB re-enumeration, leaving only ROM download
+  output, so it did not capture the sound attempt. Replaced it with private
+  `button-audio-device/capture-raw.py`, using raw read-only serial, no explicit
+  DTR/RTS toggles, HUPCL disabled and automatic reconnect. Active capture session
+  is90959, output `audio-proof-raw.log`,30-minute limit. Do not open another
+  serial reader while it runs. Asked user to repeat physical RESET with BOOT
+  released, wait five seconds and short BOOT, then report Done. Still no codec
+  failure evidence; no speculative gain/format/deadline change or new flash.
+
+- Raw capture succeeded after user repeated RESET/short BOOT: task1,
+  ADC1084 us, amp enabled12902 us, first PCM submission12948 us, cleanup/end
+  73204 us after recognition, stopped1, no errors. A second reset/gesture showed
+  the same startup timing. User reported silence with the same worker. This
+  establishes software progress/clean shutdown, not electrical/acoustic output.
+  Closed the raw capture before further maintenance; do not assume session90959
+  is still active.
+- Preparing one-variable proof-only startup experiment after Astra diagnostic
+  consultation: add200 ms after PA enable while I2S runs, with identical PCM,
+  gain, format and drain. Proof first-write allowance becomes350 ms to cover
+  this deliberate wait; production remains150 ms/no wait and all builds keep
+  500 ms total I/O budget. Cancellation is checked every10 ms. Native tests and
+  proof/production builds passed; fresh proof readiness review requested. This
+  is an amplifier/codec settling hypothesis inspired by another board's measured
+  behavior, not a NOTE4C measurement. No production latency requirement is waived.
+  User asked to re-enter RESET-first download mode; awaiting readiness response.
+
+- User confirmed download mode. Astra approved the200 ms settling experiment;
+  flashed proof SHA-256
+  `d28fe7b4caaca52763f802834d8ccc35612a8384c4f86a964034ac3a0f10863a`
+  app-only at0x20000. Write verification and independent verify-flash matched.
+  Device currently runs this temporary proof, not production. Previous raw
+  capture was preserved privately before starting a clean reconnecting raw
+  capture, session79077, output `button-audio-device/audio-proof-raw.log`.
+  Asked user for RESET with BOOT released, wait five seconds, short BOOT, then
+  report click/silence/pop. No gain/format changes, no NVS/guard write. Need
+  inspect trace/user result and restore production after diagnosis.
+
+- The user now hears a click in the200 ms settling proof. Raw capture recorded
+  three successful short gestures: PA enabled around12.2–12.3 ms, first PCM
+  submission220.037 ms, shutdown/end273.069–273.078 ms after recognition;
+  ADC1.04–1.08 ms and stopped1. This supports startup settling as the cause of
+  the silent short burst, but does not distinguish codec versus amplifier or
+  establish its minimum required delay. Exact audible onset remains unmeasured.
+  Asked user whether delay/volume are acceptable and to try a four-second hold
+  for a distinct long click with no extra click on release. Production still
+  has no settling interval; do not silently treat proof timing as acceptance of
+  the earlier100 ms engineering target. Await user preference before integrating
+  the changed timing into production.
+
+- User explicitly accepted the observed delay and click volume. Production
+  integration now shares the cancellable200 ms settle with proof, initial
+  admission150 ms and first-write350 ms, total500 ms. Updated the plan with this
+  accepted timing amendment; exact audible onset is still unmeasured.
+- User said the long sound worked but sounded the same. Inspecting the actual
+  trace showed NO long classification: holds2759,3709,3579 and2239 ms were all
+  short. Sol proposed double-click waveform prematurely, then acknowledged and
+  corrected that decision. Terra/Luna reverted only that proposed waveform/test
+  change, preserving200 ms production integration and original30/60 ms cues.
+  Any builds started during that temporary change are superseded: rebuild after
+  final source is stable; do not flash them. Asked user to restart the diagnostic
+  with physical RESET, wait five seconds and hold BOOT for six full seconds to
+  hear the cue before release. Inspect actual classification before next edits.
+
+- The next attempted long test still recorded short holds3229/3729 ms. Asked
+  user to hold continuously for ten seconds using a timer and report whether
+  sound happened while still holding. User confirmed it did. The trace now
+  proves actual long classification at4009 ms, first PCM220.036 ms and
+  shutdown293.087 ms after recognition, stopped1, with no extra cue recorded on
+  release. Asked whether this actual long sound differs from the short click;
+  await that answer before deciding if waveform changes are needed. Current
+  installed proof is stilld28fe7b4caac; source retains original30/60 ms cues and
+  accepted200 ms production settling integration.
+
+- User confirmed the actual long cue sounds different and asked it a bit louder.
+  Sol stated a long-only approximately3 dB increase; Terra set long PCM peak5792,
+  preserving the accepted short samples exactly at peak4096. No waveform/rhythm
+  redesign, codec volume request, format or duration change. Shared200 ms settle
+  and150/350/500 ms admission/I/O policy remain. Luna's tests lock short samples
+  with a checksum and check both peaks, modest gain ratio, envelopes, durations,
+  timing, cancellation and cleanup. Full native checks pass on Luna/Terra reruns;
+  production/proof/diagnostic/timer builds and whitespace checks pass. Fresh final
+  software review is pending. Immutable final production candidate SHA-256
+  `4bef1cfe20d363185f29ed9e52cf18e3802a0998a1bb0fa24a05df0d6af163e3`,
+  985280 bytes, recorded in `~/.local/state/nwsppr/button-audio-final-build.json`.
+  User is in download mode for restoration; capture closed. Do not flash until
+  final review verdict, then app-only verification and normal update/setup tests.
+
+- Astra approved final production software readiness, independently rerunning
+  native tests and checking accepted timing, long-only gain, ADC gate, shutdown,
+  main-task independence, silent wake paths and retained vetoes. Fresh current
+  config snapshot CRCs pass and panel_fault=0. Candidate and all recorded source
+  hashes matched. Flashed final normal app `4bef1cfe20d3…`,985280 bytes at0x20000;
+  write hash and independent verify-flash both matched. No NVS/guard/bootloader
+  writes. Final normal firmware is now installed; temporary proof is removed.
+  Device was left in bootloader after verification for deliberate physical RESET.
+  Asked user for RESET with BOOT released, five-second wait, then one short BOOT
+  and completed timetable refresh. Need observe final short/update and louder
+  long/setup on normal firmware; do not open serial during these refreshes.
+  Final receipt: `~/.local/state/nwsppr/button-audio-final-build.json`.
+
+- User confirmed final normal short click and timetable update both work.
+  Server telemetry recorded the matching fresh device request at
+  `2026-11-16T16:49:37.088Z` (battery values remain estimates). Asked for final
+  normal long cue/comfortable gain, setup entry and no extra cue on release.
+  Do not reopen serial or reset during setup display refresh. Final long/setup
+  result and extended battery/fault checks remain pending.
+
+- User expanded behavior: long cue should be louder again; a long BOOT hold in
+  Wi-Fi setup must return to timetable mode. Sol stated long-only another small
+  step and saved-settings fetch with unsaved draft discard; Save changes remains
+  the persistence action. Terra implementing long peak8192/short4096 and explicit
+  setup exit reasons plus a setup-only button watcher. Entry hold must be
+  released before arming a fresh hold; one cue/request, no extra release cue.
+- Astra architecture consultation requires safe points after active draw/probe,
+  HTTP join before inspecting drafts, explicit queued Save claim ordering and
+  preservation of completed Reset/Forget writes. Watcher latches during busy
+  work without touching panel/network. Stop/join before return. Existing HTTP
+  and network-probe cleanup errors must not destroy live callback context or
+  permit a timetable fetch. Unsafe cleanup stays awake with context retained;
+  no retries or fault clears. Main must handle the setup result rather than
+  ignoring its previous boolean. Implementation/tests/review are in progress;
+  current installed normal app remains4bef1cfe20d3. No new device action yet.
+
+- Setup-return implementation candidate is compiled: `SetupExit` distinguishes
+  Sleep/Timetable/Fault; main reloads saved profiles only on a clean Timetable
+  exit and healthy existing guards. A setup-only watcher joins entry audio in
+  its own task, waits for50 ms stable release, then recognizes one four-second
+  hold. It acknowledges with audio and latches intent while main finishes active
+  work; it never touches panel/network. New audio starts refuse active or unsafe
+  workers. `DisableButtonAudio()` permanently blocks restart/cancels/attempts
+  PA-off for unsafe fallback. Main joins watcher before teardown/return.
+- HTTP mutation guard rejects work after exit intent. Queued Save/Test has an
+  explicit claim point after HTTP join; committed writes remain. Setup/network
+  cleanup errors no longer release context potentially owned by live callbacks:
+  audio is disabled and the function stays awake preserving state. IDF teardown
+  APIs remain unbounded internally; watcher2 s/audio500 ms budgets do not prove
+  HTTP/driver bounds. Clean timeout/cancel draws terminal instructions; setup QR
+  has a hold-to-timetable hint. Entry battery measurement is reused for exit cue.
+- Native setup gesture/policy/update-veto tests and PCM8192/4096/short checksum
+  checks pass. Production build passed candidate
+  `aab4f7160b661bd9819ed5e045b3e6ec3ee3b1e31361eca12c3b1b55e00f6903`;
+  final code review and other build variants are pending. Current device still
+  has4bef1cfe20d3; new toggle/gain have not been flashed or physically accepted.
+
+- Initial code review found one audio task-publication race: creation wrote the
+  global handle outside its lock, so cancellation during creation could leave an
+  unnotified waiter. Fixed by creating into a local handle, publishing/failure
+  state under the audio lock and notifying a cancel received during creation.
+  Focused tests and full native reruns pass. Fresh Astra review found no blockers
+  in the fix, setup ordering or context lifetimes. All four post-fix IDF builds
+  and whitespace checks passed; hard scheduling/driver-time guarantees remain
+  outside the evidence.
+- User confirmed RESET-first download mode. Current64 KiB configuration snapshot
+  CRCs passed, panel_fault=0. Flashed reviewed app-only normal firmware
+  `18670b7087567e1355db6ac665955eb3cc68294dd8df5304f03aa511596fb008`,987280 bytes
+  at0x20000; write verification and independent verify-flash matched. No settings,
+  partition, bootloader or guard write. Receipt/source hashes are private at
+  `~/.local/state/nwsppr/setup-audio-toggle-build.json`. This is the currently
+  installed normal firmware; all older candidates above are superseded.
+- Asked user to test RESET, short update, long hold into setup, then a NEW long
+  hold back to timetable, waiting for each refresh. Louder long cue comfort and
+  physical mode round trip are pending. Read-only server request watcher
+  session70151 writes `button-audio-device/toggle-requests.jsonl`; no serial
+  monitor is open. Do not reset during refresh or touch private credentials.
+
+- User confirmed on installed18670b708756 that both setup/timetable directions
+  and sound work, including the louder long cue. Server observer corroborated
+  short-update request at17:15:33.806Z and setup-return fresh request at
+  17:16:55.421Z. No serial monitor or reset interrupted these refreshes.
+  Requested final supervised battery check: unplug USB with timetable visible,
+  five setup/timetable round trips, each refresh complete, then reconnect USB.
+  Battery cycle result is pending. Dirty-draft/busy-probe physical races and
+  electrical/fault-injection checks remain source/native coverage only.
+
+- User confirmed all five requested battery-powered setup/timetable round trips
+  passed, with comfortable sound and no extra click on release, then USB
+  reconnected after the final refresh. Installed normal app remains18670b708756.
+  Functional mode/audio and battery operation are now user-confirmed. Exact
+  audible onset, electrical shutdown/current, calibrated battery limits and
+  injected driver failures remain unmeasured; no runtime claims. Final evidence
+  review is pending, no further device or source changes are planned.
+
+- Final Astra evidence review approved the implemented functional scope with no
+  blocking changes; all78 source hashes matched the reviewed build receipt.
+  Current device firmware18670b708756 is verified and user-confirmed for short
+  update, setup entry/return, comfortable distinct cues and five battery round
+  trips without extra release clicks. Final receipt records approval and limits.
+  No further source/device changes or background captures remain. Extended
+  physical race/fault injection, exact audible onset, electrical shutdown/current
+  and battery calibration remain unverified; this is not exhaustive hardware or
+  unattended battery acceptance. Next useful work only if requested: those
+  extended measurements/tests, or commit/review the current repository changes.
