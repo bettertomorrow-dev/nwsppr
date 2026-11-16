@@ -705,3 +705,8 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 - User requested committing and pushing accumulated changes. Scope includes firmware/proofs, transport server/renderer, captive setup simulator, Telegram connection provisioning, docs and example assets since the initial repository commit. Excluded Python bytecode/cache alongside existing node_modules, build, env and log ignores. Kept documented generated demo previews as examples.
 - Precommit scan of all candidate files found no matches for live mounted device/HSL/Telegram credentials or encoded variants, private-key headers or Telegram-token patterns. Private backups, deploy.env and credentials remain outside this repository. Fetch from origin completed; push targets the existing tracked master branch. Existing validation results above remain the software/hardware evidence; this checkpoint does not flash a device or deploy further changes.
 - Staged whitespace review found only intentional trailing spaces in translation replacement strings, upstream font-license text and generated HTML examples; retained these verbatim. The check with end-of-line whitespace excluded passes.
+
+## Renderer countdown, 2026-11-16
+
+- Hide the relative-time badge when departureAt is more than 3,600 seconds after fetchedAt; keep the scheduled time visible. Exactly one hour still shows 60m.
+- Verification: renderer test suite passed, including the one-hour boundary. No device behavior changed or tested.

@@ -28,6 +28,7 @@ function batteryIcon(percent) {
 
 export function departureBadge(departureAt, fetchedAt) {
   if (!Number.isFinite(departureAt) || !Number.isFinite(fetchedAt) || departureAt < fetchedAt) return null;
+  if (departureAt - fetchedAt > 3600) return null;
   const minutes = Math.floor((departureAt - fetchedAt) / 60);
   return {text:minutes === 0 ? 'NOW' : `${minutes}m`, color:minutes <= 3 ? 'red' : minutes <= 6 ? 'yellow' : ''};
 }
