@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=300, initial-scale=1" />
+    <style>
+      @font-face {
+        font-family: Inter;
+        font-style: normal;
+        font-weight: 100 900;
+        src: url(data:font/woff2;base64,{{{interFont}}}) format("woff2");
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 300px;
+        height: 400px;
+        background: #fff;
+        color: #000;
+        font-family: Inter, sans-serif;
+      }
+      body {
+        padding: 0 5px;
+        overflow: hidden;
+      }
+      header {
+        height: 22px;
+        border-bottom: 1px dotted #000;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: bold;
+      }
+      .updated {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        text-align: left;
+        overflow: hidden;
+      }
+      .updated span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      svg {
+        flex: none;
+        vertical-align: middle;
+      }
+      .battery {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 3px;
+        text-align: right;
+      }
+      .number,
+      .time,
+      .route,
+      .minutes {
+        font-variant-numeric: tabular-nums;
+        text-rendering: geometricPrecision;
+        font-weight: 700;
+      }
+      table {
+        border-collapse: collapse;
+        table-layout: auto;
+        width: 290px;
+        margin-top: 8px;
+      }
+      col.time-col,
+      col.route-col,
+      col.minutes-col {
+        width: auto;
+      }
+      col.direction-col {
+        width: 100%;
+      }
+      td,
+      th {
+        padding: 0;
+        font-weight: normal;
+      }
+      .stop-heading th {
+        height: 23px;
+        vertical-align: top;
+        /* Size columns from departures, not the spanning heading. */
+        max-width: 0;
+      }
+      .stop-title {
+        display: flex;
+        gap: 6px;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 14px;
+        line-height: 19px;
+        font-weight: bold;
+        text-transform: uppercase;
+      }
+      .stop-name {
+        flex: 1 1 50%;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stop-hint {
+        flex: 0 1 50%;
+        min-width: 0;
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .departure {
+        height: 24px;
+        line-height: 22px;
+      }
+      .departure td + td {
+        padding-left: 8px;
+      }
+      .time,
+      .route {
+        text-align: right;
+        white-space: nowrap;
+        font-size: 18px;
+        letter-spacing: -0.7px;
+        font-weight: bold;
+      }
+      .route {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .minutes {
+        text-align: left;
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      .badge {
+        display: inline-block;
+        line-height: 19px;
+        max-width: 100%;
+        padding: 0 3px;
+        font-weight: bold;
+      }
+      .badge.long {
+        font-size: 10px;
+        letter-spacing: -0.3px;
+      }
+      .red {
+        background: #f00;
+        color: #fff;
+      }
+      .yellow {
+        background: #ff0;
+        color: #000;
+      }
+      .direction {
+        /* Let long destinations shrink and show ellipsis. */
+        max-width: 0;
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 13px;
+      }
+      .gap td {
+        height: 15px;
+      }
+      footer {
+        font-size: 10px;
+        line-height: 13px;
+        text-align: left;
+        margin-top: 8px;
+      }
+      .empty {
+        font-size: 14px;
+        text-align: left;
+        padding-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="updated">
+        {{{updateSvg}}}<span class="number">{{updated}}</span>
+      </div>
+      <div class="battery">
+        <span class="number">{{batteryText}}</span>{{{batterySvg}}}
+      </div>
+    </header>
+    <table aria-label="Departures">
+      <colgroup>
+        <col class="time-col" />
+        <col class="route-col" />
+        <col class="minutes-col" />
+        <col class="direction-col" />
+      </colgroup>
+      {{#stops}}
+      <tbody>
+        {{#gap}}
+        <tr class="gap">
+          <td colspan="4"></td>
+        </tr>
+        {{/gap}}
+        <tr class="stop-heading">
+          <th colspan="4">
+            <div class="stop-title">
+              <span class="stop-name">{{name}}</span>
+              <span class="stop-hint"
+                >{{#hint}}<svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                >
+                  <path
+                    d="M1 6h9M6 2l4 4-4 4"
+                    stroke="black"
+                    stroke-width="1.5"
+                  />
+                </svg>
+                {{hint}}{{/hint}}{{^hint}}{{code}}{{/hint}}</span
+              >
+            </div>
+          </th>
+        </tr>
+        {{#departures}}
+        <tr class="departure">
+          <td class="time">{{time}}</td>
+          <td class="route">{{route}}</td>
+          <td class="minutes">
+            {{#badge}}<span class="badge {{color}}{{#long}} long{{/long}}"
+              >{{text}}</span
+            >{{/badge}}
+          </td>
+          <td class="direction">{{direction}}</td>
+        </tr>
+        {{/departures}}
+      </tbody>
+      {{/stops}} {{^stops}}
+      <tbody>
+        <tr>
+          <td colspan="4" class="empty">No stops selected</td>
+        </tr>
+      </tbody>
+      {{/stops}}
+    </table>
+    <footer>
+      {{#footnotes}}
+      <div>{{.}}</div>
+      {{/footnotes}}
+    </footer>
+  </body>
+</html>

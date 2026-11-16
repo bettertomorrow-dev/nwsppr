@@ -1,0 +1,11 @@
+# Battery measurement and policy
+
+Call `MeasureBattery()` before Wi-Fi starts. ESP-IDF uses ADC1 channel 3 (GPIO4), 12-bit, 12 dB attenuation and curve fitting. It averages ten calibrated samples with the upstream factor-of-two divider. Failure returns -1 for both voltage and percentage. Charging is unknown: the upstream GPIO2 charge and GPIO1 standby signals need charge-status interpretation and have not been verified here. The upstream voltage polynomial is only an estimate, not a validated state of charge.
+
+Supply measured `warn_mv`, `critical_mv` and `hysteresis_mv`; there are no defaults. Critical must be positive and below warning, hysteresis must be nonnegative, and warning plus hysteresis must fit an int. An invalid or missing configuration returns `configured=false` and Unknown. A failed reading returns Unknown with `configured=true`. Do not replace the persisted last known state with Unknown. Pass that last known state on the next reading, including after sleep. Entering warning or critical triggers an alert once; recovering from critical to warning does not trigger another. Recovery requires exceeding the relevant threshold plus hysteresis. Persist the last known state only after the associated display operation succeeds if alert delivery must be retried.
+
+Native check: `c++ -std=c++17 -Wall -Wextra -Werror firmware/informer/battery.cc firmware/informer/battery_policy_test.cc -o /tmp/battery-policy-test && /tmp/battery-policy-test`.
+
+Physical voltage accuracy, charge status, thresholds and battery behavior remain unverified. Calibrate against the actual device and battery before enabling warnings. The helper is integrated before Wi-Fi and during battery-only timer handling.
+
+The integrated USB device has reported about 4.11 V and a 97% estimate. These are ADC-derived values, not external measurements. Warning thresholds remain absent on the device; low-battery policy is therefore disabled pending calibration or an explicitly experimental configuration. The user has no measurement equipment, so current, capacity, runtime and voltage accuracy are unverified. A prior critical result continues to block networking if a configured battery read fails. NVS threshold errors also block networking, while absent threshold keys disable the unconfigured policy.

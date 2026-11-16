@@ -1,0 +1,16 @@
+Generated with the built-in image_gen tool on 2026-11-10.
+
+Prompt:
+Use case: illustration-story. Create a landscape 4:3 illustration designed specifically for a 400 by 300 pixel four-color e-paper screen. Subject: recognizable Asuka Langley from Neon Genesis Evangelion, head-and-shoulders portrait, confident determined expression, long flowing hair, iconic hair clips and red pilot suit, neutral nonsexual presentation. Style: bold clean anime poster, strong black ink outlines, simple large cel-shaded shapes and clear facial features, minimal geometric background. STRICT palette: pure black, paper white, strong red and golden yellow ONLY. Use yellow and black for her hair and white highlights, red for her suit and hair clips. No blue, green, orange, skin beige, gray gradients, realistic lighting or tiny details. Compose face large enough to remain readable at 400x300, with hair and shoulders filling the landscape composition. No text, watermarks or mockup device. This is the actual artwork to display, not a photo of a screen.
+
+Device conversion:
+Resized to 400x300 using sharp. Mapped to exact black, white, yellow and red
+using nearest weighted RGB distance with weights 0.299, 0.587 and 0.114.
+No error diffusion, to keep the poster's flat color areas clean. Packed with
+LazyYoun's rgbaToBwry2bpp converter from source revision
+8907e59300fde3b77a385dba9f3070b0de17b4c8.
+
+asuka-400x300.png contains the exact display pixels.
+asuka-400x300.bin contains 30000 bytes, row-major, four pixels per byte,
+most significant bits first, black=0, white=1, yellow=2, red=3.
+Every decoded raw pixel was checked against the PNG source pixels.

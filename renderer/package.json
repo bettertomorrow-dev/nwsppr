@@ -1,0 +1,18 @@
+{
+  "name": "nwsppr-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render:demo": "node cli.js",
+    "test": "node --test",
+    "render:watch": "node watch.js",
+    "setup:dev": "node ../firmware/informer/portal/simulator.mjs",
+    "setup:build": "node ../firmware/informer/portal/build.mjs",
+    "setup:test": "node --test ../firmware/informer/portal/portal.test.mjs"
+  },
+  "dependencies": {
+    "mustache": "4.2.0",
+    "playwright": "1.56.1",
+    "sharp": "0.35.5"
+  }
+}

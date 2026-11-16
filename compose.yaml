@@ -1,0 +1,35 @@
+services:
+  nwsppr:
+    build:
+      context: .
+      args:
+        APP_UID: ${NWSPPR_UID:-1000}
+        APP_GID: ${NWSPPR_GID:-1000}
+    restart: unless-stopped
+    ports:
+      - "${LAN_IP:-192.168.100.22}:${PORT:-8088}:8088"
+    environment:
+      DATA_DIR: /data
+      DEVICE_TOKEN_FILE: /run/secrets/device_token
+      DEVICE_PUBLIC_BASE_URL: http://${LAN_IP:-192.168.100.22}:${PORT:-8088}/
+      HSL_API_KEY_FILE: /run/secrets/hsl_key
+      TELEGRAM_BOT_TOKEN_FILE: /run/secrets/telegram_token
+      TELEGRAM_OWNER_ID_FILE: /run/secrets/telegram_owner
+    volumes:
+      - data:/data
+      - ${DEVICE_TOKEN_PATH:?Set DEVICE_TOKEN_PATH}:/run/secrets/device_token:ro
+      - ${HSL_API_KEY_PATH:?Set HSL_API_KEY_PATH}:/run/secrets/hsl_key:ro
+      - ${TELEGRAM_BOT_TOKEN_PATH:?Set TELEGRAM_BOT_TOKEN_PATH}:/run/secrets/telegram_token:ro
+      - ${TELEGRAM_OWNER_ID_PATH:?Set TELEGRAM_OWNER_ID_PATH}:/run/secrets/telegram_owner:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8088/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  data:
