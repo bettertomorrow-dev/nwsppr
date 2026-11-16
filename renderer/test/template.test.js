@@ -13,6 +13,9 @@ test('countdown floors seconds and treats three minutes as red, six as yellow', 
   for (const [seconds,text,color] of [[0,'NOW','red'],[59,'NOW','red'],[60,'1m','red'],[239,'3m','red'],[240,'4m','yellow'],[419,'6m','yellow'],[420,'7m','']]) assert.deepEqual(departureBadge(1000+seconds,1000),{text,color});
   assert.equal(departureBadge(999,1000),null);
   assert.equal(departureBadge(undefined,1000),null);
+  assert.deepEqual(departureBadge(4600,1000),{text:'60m',color:''});
+  assert.equal(departureBadge(4601,1000),null);
+  assert.equal(departureBadge(8200,1000),null);
 });
 
 test('real table shares column boundaries and fits four stops, long labels and footer', async () => {
