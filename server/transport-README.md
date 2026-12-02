@@ -1,6 +1,6 @@
 # HSL transport and configuration
 
-`transport.js` exports `fetchSnapshot(config, {battery, signal})`, `searchStops(query)`, and `stopOptions(gtfsId)` as described in `SERVER_CONTRACT.md`. All return promises. Set `HSL_API_KEY_FILE` to a readable file containing the API key. Provider requests use the key header, a ten-second deadline and no cache. Errors deliberately omit provider details and credentials. `Provider timeout` distinguishes a deadline from `Provider failure`.
+`transport.js` exports `fetchSnapshot(config, {battery, signal})`, `searchStops(query)`, and `stopOptions(gtfsId)` as described in `SERVER_CONTRACT.md`. All return promises. Set `HSL_API_KEY` in the environment. Legacy `HSL_API_KEY_FILE` is used when the environment value is absent. Provider requests use the key header, a ten-second deadline and no cache. Errors deliberately omit provider details and credentials. `Provider timeout` distinguishes a deadline from `Provider failure`.
 
 A direction ID is the provider pattern's stringified `directionId`, usually `0` or `1`. Several patterns can share an ID, including across routes; selection and label overrides therefore apply to all matching IDs at that stop. `stopOptions` lists distinct route, ID and headsign combinations. Route names match exactly. Search by name uses the provider's name search; a public stop-code search fetches the stop list and filters for an exact code, returning at most 20 matches.
 

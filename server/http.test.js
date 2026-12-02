@@ -70,3 +70,14 @@ test('client disconnect cancels render and releases the next request',async()=>{
     assert.ok(cleaned); assert.equal(late,false); assert.equal(JSON.parse(await readFile(join(f.dir,'battery.json'))).percent,37); assert.equal((await f.request('/v1/frame')).status,200);
   } finally {await f.close();}
 });
+
+test('environment device token authenticates frames and supplies connection info', async t => {
+  const prior = process.env.DEVICE_TOKEN;
+  process.env.DEVICE_TOKEN = 'secret';
+  t.after(() => { if (prior === undefined) delete process.env.DEVICE_TOKEN; else process.env.DEVICE_TOKEN = prior; });
+  const f = await fixture({tokenFile:'/nonexistent/file'});
+  try {
+    assert.equal((await f.request('/v1/frame')).status,200);
+    assert.equal((await f.request('/v1/frame',false)).status,401);
+  } finally { await f.close(); }
+});

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-out=/home/alex/.local/share/nwsppr/wake-proof-build
+out="${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/wake-proof-build"
 rtk proxy mkdir -p "$out"
 rtk proxy docker run --rm --user "$(rtk proxy id -u):$(rtk proxy id -g)" -e HOME=/tmp \
   -v "$project:/project:ro" -v "$out:/build" -w /project \

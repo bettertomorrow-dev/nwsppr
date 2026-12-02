@@ -1,9 +1,0 @@
-Generated with the built-in image_gen tool on 2026-11-10.
-
-Prompt:
-Use case: illustration-story. Create a landscape 4:3 anime poster for a tiny 400x300 four-color e-paper screen. Subject: the iconic Evangelion Unit-01 mecha from Neon Genesis Evangelion, recognizable long angular horn, narrow fierce eyes, angular armored head, towering shoulder pylons and armored chest. Dynamic three-quarter head-and-upper-torso view, dramatic confident pose, head and shoulders fill most of the frame, simple geometric background. Bold black ink contours, large flat cel-shaded shapes, clean graphic silhouette, strong separation between armor panels. STRICTLY use only pure black #000000, pure white #FFFFFF, red #FF0000 and yellow #FFFF00. Reinterpret Unit-01 armor using black and red main panels and yellow accents, with white eye and edge highlights; recognizable silhouette matters more than its original purple-green colors. Absolutely no purple, green, blue, gray, gradients, painterly textures or halftone dots. Clean solid color areas, minimal tiny details, crisp readable composition after reduction to 400x300. No text, logos, watermarks or device mockup. This is the artwork itself to display on the physical screen.
-
-Converted to 400x300 using sharp and the same nearest four-color palette
-mapping as Asuka, without error diffusion. Packed using upstream
-rgbaToBwry2bpp. PNG pixels and decoded raw data match exactly.
-Palette: black=0, white=1, yellow=2, red=3, MSB first, four pixels per byte.

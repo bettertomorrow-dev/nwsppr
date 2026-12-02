@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readSecret } from './secrets.js';
 
 function strictIPv4(host) {
   const parts = host.split('.');
@@ -33,7 +33,7 @@ export function createDeviceConnectionInfo({ baseUrl, tokenFile }) {
   return async function getDeviceConnectionInfo() {
     try {
       const { host, port } = parseAdvertisedBaseUrl(baseUrl);
-      const token = (await readFile(tokenFile, 'utf8')).trim();
+      const token = await readSecret('DEVICE_TOKEN',tokenFile);
       if (!/^[\x21-\x7e]{1,255}$/.test(token)) throw Error();
       return `http://${host}:${port}/?token=${encodeURIComponent(token)}`;
     } catch {

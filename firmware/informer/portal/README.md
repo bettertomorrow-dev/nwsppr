@@ -23,10 +23,10 @@ Selected label; remaining networks are sorted by descending RSSI. A selected
 custom SSID appears above the list. Firmware and
 simulator support forty displayed networks.
 
-For the 40-network fixture on this LAN:
+For the 40-network fixture on localhost:
 
 ```sh
-rtk proxy env HOST=192.168.100.22 PORT=8091 SIM_NETWORKS=40 npm --prefix renderer run setup:dev
+rtk proxy env HOST=127.0.0.1 PORT=8091 SIM_NETWORKS=40 npm --prefix renderer run setup:dev
 ```
 
 Choose `40 networks` or `empty_scan` in the scenario controls, apply the choice,

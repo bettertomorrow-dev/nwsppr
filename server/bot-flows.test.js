@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ConfigStore } from './config.js';
 import { runBot } from './bot.js';
 
-const owner = 148776579;
+const owner = 234567890;
 const message = (id, text, from = owner) => ({ update_id:id, message:{ chat:{id:owner,type:'private'}, from:{id:from}, text } });
 const callback = (id, data, from = owner) => typeof data === 'function' ? markup => callback(id, data(markup), from) : ({ update_id:id, callback_query:{id:String(id),from:{id:from},message:{chat:{id:owner,type:'private'}},data} });
 const keys = markup => markup?.inline_keyboard?.flatMap(row=>row).map(x=>[x.text,x.callback_data]) ?? [];

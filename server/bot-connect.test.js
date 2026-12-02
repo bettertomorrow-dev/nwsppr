@@ -5,18 +5,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runBot } from './bot.js';
 
-const owner = 148776579;
-const message = (id, text, { chatId = owner, chatType = 'private', from = owner } = {}) => ({ update_id:id, message:{ chat:{id:chatId,type:chatType}, from:{id:from}, text } });
+const owner = 345678901;
+const message = (id, text, { chatId = owner, chatType = 'private', from = owner, username } = {}) => ({ update_id:id, message:{ chat:{id:chatId,type:chatType}, from:{id:from,username}, text } });
 
-async function drive(t, updates, getDeviceConnectionInfo) {
+async function drive(t, updates, getDeviceConnectionInfo, ownerId = owner, username) {
   const dir = await mkdtemp(join(tmpdir(), 'bot-connect-'));
   t.after(() => rm(dir, { recursive:true, force:true }));
   const telegramToken = join(dir, 'telegram-token'), ownerFile = join(dir, 'owner');
-  await writeFile(telegramToken, 'fake'); await writeFile(ownerFile, String(owner));
+  await writeFile(telegramToken, 'fake'); await writeFile(ownerFile, String(ownerId));
   const prior = { ...process.env };
   process.env.TELEGRAM_BOT_TOKEN_FILE = telegramToken;
   process.env.TELEGRAM_OWNER_ID_FILE = ownerFile;
   process.env.DATA_DIR = dir;
+  if (username !== undefined) { process.env.TELEGRAM_OWNER = username; process.env.TELEGRAM_BOT_TOKEN = 'fake-env-token'; }
   const ctrl = new AbortController(), sent = [];
   let poll = 0;
   const fetch = async (url, options) => {
@@ -72,4 +73,35 @@ test('provider failures return a fixed redacted message', async t => {
   const sent = await drive(t, [[message(1, '/connect')], []], async()=>{ throw Error('secret token material'); });
   assert.equal(sent[0].text, 'Device connection info is unavailable. Check server configuration.');
   assert.equal(sent.some(x=>x.text.includes('secret token material')), false);
+});
+
+test('owner file selects the authorized account without a built-in owner', async t => {
+  const configuredOwner = 456789012;
+  const sent = await drive(t, [[
+    message(1, '/connect'),
+    message(2, '/connect', {chatId:configuredOwner, from:owner}),
+    message(3, '/connect', {chatId:configuredOwner, from:configuredOwner}),
+  ], []], async () => 'configured-owner-only', configuredOwner);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].chat_id, String(configuredOwner));
+  assert.ok(sent[0].text.includes('configured-owner-only'));
+});
+
+test('invalid owner IDs fail before any Telegram request', async t => {
+  for (const ownerId of ['', '0', '-1', 'username', '1.5', '01', '9007199254740992']) {
+    await assert.rejects(drive(t, [], async () => { throw Error('must not read'); }, ownerId),
+      {message:'Invalid Telegram configuration'});
+  }
+});
+
+test('environment token and username authorize the configured owner end to end', async t => {
+  let reads = 0;
+  const sent = await drive(t, [[
+    message(1,'/connect',{username:'someone_else'}),
+    message(2,'/connect',{username:'release_owner'}),
+    message(3,'/connect',{from:999,chatId:999,username:'release_owner'}),
+  ], []], async () => { reads++; return 'env-owner-connection'; }, owner, '@release_owner');
+  assert.equal(reads,1);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].chat_id,String(owner));
 });
