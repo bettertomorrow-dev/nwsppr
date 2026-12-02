@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readSecret } from './secrets.js';
 const endpoint = 'https://api.digitransit.fi/routing/v2/hsl/gtfs/v1';
 const clock = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const clean = (s, n=100) => String(s ?? '').replace(/[\x00-\x1f\x7f<>]/g,'').slice(0,n);
@@ -10,7 +10,7 @@ async function request(query, variables, signal) {
   if (signal?.aborted) abort(); else signal?.addEventListener('abort',abort,{once:true});
   let timer;
   try {
-    const key = (await readFile(process.env.HSL_API_KEY_FILE,'utf8')).trim();
+    const key = await readSecret('HSL_API_KEY');
     const timeout = new Promise((_,reject) => { timer=setTimeout(() => { controller.abort(); reject(Error('Provider timeout')); },10000); });
     const response = await Promise.race([fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','digitransit-subscription-key':key,'user-agent':'nwsppr/1'},body:JSON.stringify({query,variables}),signal:controller.signal}),timeout]);
     if (!response.ok) throw Error('Provider failure');

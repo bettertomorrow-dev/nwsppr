@@ -9,6 +9,7 @@ import { fetchSnapshot, searchStops, stopOptions } from './transport.js';
 import { runBot } from './bot.js';
 import { createDeviceConnectionInfo } from './connection-info.js';
 import { render } from '../renderer/index.js';
+import { readSecret } from './secrets.js';
 
 export function createServer(options = {}) {
   const dir = options.dataDir ?? process.env.DATA_DIR ?? './data';
@@ -44,7 +45,7 @@ export function createServer(options = {}) {
     if (req.method === 'GET' && url.pathname === '/healthz' && !url.search) { res.writeHead(botFailed ? 503 : 200, {'content-type':'application/json'}).end(JSON.stringify({status:botFailed?'unhealthy':'ok'})); return; }
     if (req.method !== 'GET' || url.pathname !== '/v1/frame') { error(404,'not_found'); return; }
     let token;
-    try { token = (await readFile(tokenFile,'utf8')).trim(); if (!token || /\s/.test(token)) throw Error(); } catch { error(503,'configuration_unavailable'); return; }
+    try { token = await readSecret('DEVICE_TOKEN',tokenFile); if (!token || /\s/.test(token)) throw Error(); } catch { error(503,'configuration_unavailable'); return; }
     const expected = Buffer.from(`Bearer ${token}`), supplied = Buffer.from(req.headers.authorization ?? '');
     if (supplied.length !== expected.length || !timingSafeEqual(supplied,expected)) { error(401,'unauthorized'); return; }
     const values = {};
@@ -85,7 +86,7 @@ export function createServer(options = {}) {
     finally { clearTimeout(timer); clearTimeout(providerTimer); res.off('close',disconnected); controller.signal.removeEventListener('abort',shutdown); }
   });
   server.startBot = () => {
-    if (!process.env.TELEGRAM_BOT_TOKEN_FILE && !process.env.TELEGRAM_OWNER_ID_FILE) return;
+    if (!process.env.TELEGRAM_BOT_TOKEN && !process.env.TELEGRAM_BOT_TOKEN_FILE && !process.env.TELEGRAM_OWNER && !process.env.TELEGRAM_OWNER_ID_FILE) return;
     const bot = options.runBot ?? runBot;
     const getDeviceConnectionInfo = options.getDeviceConnectionInfo ?? createDeviceConnectionInfo({baseUrl:options.devicePublicBaseUrl ?? process.env.DEVICE_PUBLIC_BASE_URL,tokenFile});
     botPromise = Promise.resolve().then(()=>bot({store,fetchSnapshot:snapshot,searchStops,stopOptions,render:limitedRender,getDeviceConnectionInfo,signal:controller.signal})).then(()=>{if(!controller.signal.aborted) botFailed=true;},()=>{if(!controller.signal.aborted) botFailed=true;});

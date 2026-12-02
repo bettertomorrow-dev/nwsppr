@@ -2,7 +2,7 @@
 set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$project/.." && pwd)
-out=/home/alex/.local/share/nwsppr/informer-diagnostic-build
+out="${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/informer-diagnostic-build"
 rtk proxy mkdir -p "$out"
 rtk proxy node "$root/portal/build.mjs" "$out/setup.html"
 rtk proxy docker run --rm --user "$(rtk proxy id -u):$(rtk proxy id -g)" -e HOME=/tmp \

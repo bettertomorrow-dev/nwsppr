@@ -5,7 +5,7 @@ Builders own separate files and must keep these exports compatible.
 
 `server/transport.js` exports `fetchSnapshot(config, {battery, signal} = {})`,
 `searchStops(query)` and `stopOptions(gtfsId)`. Provider requests read an HSL key
-from `HSL_API_KEY_FILE`, time out after 10 seconds and use `User-Agent: nwsppr/1`.
+from `HSL_API_KEY`, falling back to `HSL_API_KEY_FILE`, time out after 10 seconds and use `User-Agent: nwsppr/1`.
 Never log credentials or provider request URLs containing credentials.
 
 `fetchSnapshot` returns `{fetchedAt, updatedAt, demo:false, battery, stops}`.
@@ -34,9 +34,15 @@ Empty directions means any provider direction. Labels override provider text.
 An empty route selection means no departures, not every route.
 
 `server/bot.js` exports `runBot({store, fetchSnapshot, searchStops, stopOptions,
-render, signal})`. It reads `TELEGRAM_BOT_TOKEN_FILE` and
-`TELEGRAM_OWNER_ID_FILE`. Owner has explicitly confirmed numeric ID 148776579.
-Authorize each command and callback in that owner's private chat only.
+render, signal})`. It reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER`.
+The owner is a username with an optional @ prefix, matched case-insensitively
+against the sender's username in a private chat. First matching access persists
+the numeric account ID to `DATA_DIR/telegram-owner.json`. Later commands and
+callbacks require that numeric sender ID and matching private chat ID. Preserve
+the binding across restarts; a username reassignment must not transfer access.
+Changed configured owners and damaged bindings fail closed until explicit
+operator maintenance. Legacy token and numeric-owner files remain supported
+when environment settings are absent.
 Persist polling offset before acknowledging updates; persist it in DATA_DIR.
 Duplicate mutations must be harmless and old revision buttons rejected.
 Do not read development secret paths in tests or send messages during tests.
@@ -48,7 +54,8 @@ and binary must derive from one identical palette conversion.
 
 `server/main.js` owns HTTP and bot startup, imports these modules, and implements
 FRAME_CONTRACT.md. It maintains last battery telemetry and its receipt time.
-Bot previews do not contact the device. Secrets are private files mounted into
-the container; there are no secret values in tracked configuration or logs.
+Bot previews do not contact the device. Compose passes secrets from the ignored plaintext .env as environment variables.
+There are no secret values in tracked configuration or logs; legacy file inputs
+remain supported.
 
 The stop header prefers displayLabel, then a common next stop across the visible departures, then the public stop code. The next stop is read from the ordered provider pattern; ambiguous or terminal patterns have no nextStop. Four-stop images show two departures per stop, otherwise three. Countdown badges use floor((departureAt-fetchedAt)/60), NOW at zero, red through 3m, yellow 4–6m. They remain fixed until the next image.

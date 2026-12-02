@@ -128,7 +128,7 @@ battery behavior before settling on a power policy.
 
 ## Next steps (superseded by transport informer planning below)
 
-1. Confirm the physical appearance of Asuka on the screen with the user. Upload,
+1. Confirm the physical appearance of the test image on the screen with the user. Upload,
    exact binary readback, and `/photo/show` success are already verified.
 2. Add HTML rendering and conversion using the now-working LAN upload path.
 3. Decide the desired USB/battery behavior. Keep the device awake with LAN
@@ -227,90 +227,6 @@ battery behavior before settling on a power policy.
   hotspot address, not evidence of a home Wi-Fi connection. Explain the
   distinction and finish provisioning after the interface is in English.
 
-## Asuka display test, 2026-11-10
-
-- The user requested a four-color picture of Asuka from Evangelion on the device.
-- Generated the illustration using the built-in image_gen tool. The exact prompt
-  and conversion notes are in `assets/asuka-prompt.txt`.
-- Final asset `assets/asuka-400x300.png` uses exactly black, white, yellow and
-  red. `assets/asuka-400x300.bin` is the matching 30,000-byte BWRY frame.
-  All 120,000 decoded pixels were checked against the PNG input pixels; each
-  color is present. The converter is the existing upstream `rgbaToBwry2bpp`.
-- `sharp` is installed outside the repository under
-  `/home/alex/.local/share/nwsppr/image-tools`. Nearest palette conversion avoids
-  error-diffusion noise in this flat-color illustration.
-- A fresh serial capture in the private
-  `/home/alex/.local/state/nwsppr/backups/asuka-network.log` confirms version
-  `6.5.9-en.1`, `NVS namespace wifi doesn't exist`, and provisioning hotspot
-  `ZecTrix-AFD9` at `192.168.4.1`. This does not confirm a LAN connection.
-  Opening the serial port reset the board as observed previously.
-- Initially asked the user to save their home network through the setup page.
-  That flow did not work for the user; subsequent USB provisioning and image
-  upload are recorded below.
-- The current firmware source automatically starts the LAN HTTP server when
-  Wi-Fi connects. Manual LAN-server enablement should only be needed if it was
-  subsequently disabled. Source: `Application::Initialize` network callback.
-
-## USB Wi-Fi provisioning and first image upload, 2026-11-10
-
-- The user could not complete browser provisioning and requested configuration
-  through USB. SSID `myHome` was provided in chat; the Wi-Fi password and sudo
-  password were collected using separate secure input fields. No passwords
-  were added to this repository or command arguments.
-- The serial device had re-enumerated and lost its temporary ACL. Restored
-  access for `alex` to `/dev/ttyACM0` with `setfacl` through sudo.
-- Read the entire current 16 KiB NVS partition at `0x9000` into private backup
-  `/home/alex/.local/state/nwsppr/wifi-usb/before.bin` before changing it.
-- Used Espressif's NVS parser and generator from the pinned ESP-IDF 6.0 image.
-  Preserved all four existing values, including two blobs, and added string
-  keys `ssid` and `password` in namespace `wifi`, as expected by upstream
-  `SsidManager::LoadFromNvs`. Validated CRCs and compared all decoded values
-  before writing. The original blobs each had one chunk; a future tool must
-  reconstruct multi-chunk blobs rather than copying chunks as separate values.
-- Wrote only the NVS partition at `0x9000`, size `0x4000`. esptool reported a
-  matching write hash. Firmware, OTA selection and photo storage were unchanged.
-  The private resulting binary is `wifi-usb/after.bin`; it contains credentials.
-  Temporary CSV/JSON files and both secure-input files were deleted.
-- Boot log `/home/alex/.local/state/nwsppr/wifi-usb/boot.log` confirms the device
-  found `myHome` on channel 7, obtained `192.168.100.137`, and automatically
-  started the LAN HTTP server. This is a DHCP address and can change later.
-- `GET /status` returned `ready`, `mode=lan`, and that IP. HTTP is reachable
-  from the development computer at `http://192.168.100.137/`.
-- Uploaded `assets/asuka-400x300.bin` with `POST /upload?format=bwry2bpp`.
-  Image ID `ap00000074033`, 30,000 bytes, SHA-256
-  `42c09aaf5d207c2d6d71205351b5d4a10806a7431e5bfabd9735edfc336cf278`.
-  `GET /photo?id=ap00000074033` returned exactly the uploaded bytes.
-- Set photo title to `Asuka - Evangelion`, disabled slideshow via
-  `POST /settings` with `slideshow_interval=0`, and requested fullscreen display
-  with `POST /photo/show`. All three returned `success=true`. The firmware
-  callback selects the image and enters fullscreen gallery mode. Physical
-  appearance is still awaiting user confirmation.
-- Local upload receipt: `/home/alex/.local/state/nwsppr/asuka-upload.json`.
-- Prefer HTTP for further operations. Opening the USB serial monitor resets
-  this device and can interrupt the current screen or connection.
-
-## EVA-01 image, 2026-11-10
-
-- The user requested another four-color Evangelion robot image. Generated a
-  recognizable EVA-01 illustration using the built-in image_gen tool, with
-  armor recolored to the display's black, white, red and yellow palette.
-- Files: `assets/eva01-400x300.png`, `assets/eva01-400x300.bin`, and exact
-  generation prompt in `assets/eva01-prompt.txt`. Used the same conversion as
-  Asuka. All four colors are present; all PNG/raw pixels match.
-- Uploaded to `192.168.100.137`, image ID `ap00000277095`, 30,000 bytes,
-  SHA-256 `bee672448e9c75f4b081c5da40afaf7a9872ab00bdad1cbfe42cb63e3f916ee9`.
-  Readback matched exactly. Metadata update and `/photo/show` returned success.
-  EVA-01 is now the requested fullscreen image; Asuka remains in the gallery.
-  Slideshow remains off. Physical screen appearance awaits user confirmation.
-- Upload receipt: `/home/alex/.local/state/nwsppr/eva01-upload.json`.
-
-Restore, if needed, using the same esptool environment and the full original
-backup at address zero. Confirm the serial device and permissions first:
-
-```sh
-rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 --port /dev/ttyACM0 write-flash 0 /home/alex/.local/state/nwsppr/backups/note4c-20261110-original-16MiB.bin
-```
-
 ## Transport informer planning, 2026-11-14
 
 - The user now wants nearby tram/bus departures rendered by a server. Pressing
@@ -384,7 +300,7 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 - Short BOOT press updates; approximately three-second hold enters setup.
   Setup sleeps after five minutes of inactivity. These gestures are accepted
   UX requirements, not yet verified hardware behavior.
-- Telegram is initially for the user @alexander_litvinovich only. Use one
+- Telegram is limited to the configured owner. Use one
   shared persistent configuration, apply edits immediately on the server,
   and use them on the next device request. Secure numeric account-ID binding
   remains an implementation/setup step; the username alone is not configured
@@ -407,11 +323,7 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 - At the very start of implementation request HSL and Telegram API credentials
   through secure input. The user can connect the device immediately for experiments.
   No secrets have been requested in the planning phase.
-- Use TlgMe for user notifications through `/home/alex/.codex/skills/tlg/SKILL.md`
-  and the `tlgme` CLI. After the user installed it, a test notification on
-  2026-11-15 exited successfully with code 0. Human receipt has not been confirmed.
-  Follow the skill's one-completion-message rule and interactive prompt flow
-  when an answer is needed. Ordinary progress remains in the current conversation.
+
 
 ## Build started, 2026-11-15
 
@@ -430,7 +342,7 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 - GET /status confirms NOTE4C ready in LAN mode at 192.168.100.137.
 - FRAME_CONTRACT.md records the initial versioned frame/HTTP contract, including validation, local device token and finite limits. Orientation is provisional until physically checked.
 
-- Bot getMe verified @nwsppr_app. Private /start arrived from @alexander_litvinovich, ID 148776579; user explicitly confirmed that ID as the sole authorized owner. Binding saved privately for deployment.
+- Bot getMe verified the configured bot. Private /start arrived from the configured owner, whose numeric ID was explicitly confirmed. Binding saved privately for deployment.
 - HSL routing v2 endpoint returned HTTP 403 using the supplied key; live HSL integration is pending investigation.
 - Second Terra task returned without edits or compilation. Phase A is still unimplemented; next assignment will be reduced to a concrete driver patch/build.
 
@@ -559,7 +471,7 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 ## Final amended installation handoff, 2026-11-15
 
 - Astra final review APPROVED with no blocking code defect. Two nonblocking stale documentation notes were corrected. Current normal firmware is eb48a52197c9e6b4cd79825edd787dcd7adff9ea572f5145243688e8632bfc33, 876368 bytes, app-only 0x20000, diagnostic/timer-proof OFF/OFF, six-hour production interval. Installed verify-flash passed and user Finish->BOOT timetable success confirms running behavior.
-- Service healthy at http://192.168.100.22:8088, owner-only @nwsppr_app working. Node26 tests and native8 checks passed; dependency audit reports0 vulnerabilities. Live credential values were absent from project files; temporary plaintext NVS dumps/CSVs removed, private binary backups and nonsecret receipts retained.
+- Service healthy at http://192.168.100.22:8088, the configured bot working with owner-only access. Node26 tests and native8 checks passed; dependency audit reports0 vulnerabilities. Live credential values were absent from project files; temporary plaintext NVS dumps/CSVs removed, private binary backups and nonsecret receipts retained.
 - User explicitly deferred calibrated battery warnings; thresholds remain absent and warnings disabled. No calibrated cutoff, sleep-current, runtime, physical fault-shutdown safety or healthy-state six-hour timer claim. DHCP reservation forserver.22 remains unverified and documented. No further fault clear is authorized.
 - Observed results: real manual timetable; portraitUSBright3blocksreadable; local offline error/nextBOOTrecovery; QR/WPA2/captive opening; blank reuse; negativeWiFi/server retention andsameAP; inactivity exit; cold-reset profiles; Finish exit; tenbatterycycles; acceleratedtimer/ADC underfaultguard; oneauthorizedguardrecoverywithstableimage/NVSguard0/newsuccess.
 
@@ -688,10 +600,10 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
 ## Telegram connection string activated, 2026-11-16
 
 - User requested implementing the Telegram connection-string feature. Source already contained owner-only /connect and Connect device handling from the earlier setup build, but the deployed image lacked connection-info.js and DEVICE_PUBLIC_BASE_URL. Activated that implementation in the existing nwsppr Compose service. The response contains the complete advertised LAN address/port and existing URL-encoded device token in exactly one Telegram code entity. Added link_preview_options.is_disabled=true and its test assertion. No token rotation or secret values in logs/chat.
-- Access remains limited to numeric owner148776579 in their private chat. The command bypasses active/expired stop-edit dialogs and does not mutate stop configuration. Missing configuration yields a constant redacted error. Compose now advertises http://192.168.100.22:8088/ as verified against the published listener.
-- Verification:33 server checks passed in the built Docker image, including authorization, exact monospace code entity, preview suppression, token reuse and provider wiring. Focused local connection/HTTP checks also passed16 tests before the final small preview option. Runtime connection provider was validated in memory against the actual mounted token and expected frame endpoint without printing the connection string. Telegram getMe verified @nwsppr_app; no real sendMessage was initiated by the agent. Human receipt awaits owner /connect invocation.
+- Access remains limited to the configured numeric owner ID in its private chat. The command bypasses active/expired stop-edit dialogs and does not mutate stop configuration. Missing configuration yields a constant redacted error. Compose now advertises http://192.168.100.22:8088/ as verified against the published listener.
+- Verification:33 server checks passed in the built Docker image, including authorization, exact monospace code entity, preview suppression, token reuse and provider wiring. Focused local connection/HTTP checks also passed16 tests before the final small preview option. Runtime connection provider was validated in memory against the actual mounted token and expected frame endpoint without printing the connection string. Telegram getMe verified the configured bot; no real sendMessage was initiated by the agent. Human receipt awaits owner /connect invocation.
 - Recreated only the existing nwsppr service using the private deploy.env and existing data volume. LAN/local /healthz returned HTTP200; configuration hash and device-token hash matched predeployment, and the polling offset was preserved. Private before-config/offset backups, prior-image rollback tag and nonsecret status receipt are under ~/.local/state/nwsppr/telegram-connect/. The previous image remains available. No firmware flash, USB/device access or display refresh occurred.
-- Next useful step: send /connect to @nwsppr_app or open Settings -> Connect device, copy the monospace string into the setup simulator/device portal, and confirm the human-facing response. Updated portal firmware remains unflashed and hardware acceptance is separate.
+- Next useful step: send /connect to the configured bot or open Settings -> Connect device, copy the monospace string into the setup simulator/device portal, and confirm the human-facing response. Updated portal firmware remains unflashed and hardware acceptance is separate.
 
 
 ## Repository checkpoint, 2026-11-16
@@ -1036,3 +948,27 @@ rtk proxy /home/alex/.local/share/nwsppr/tools-venv/bin/esptool --chip esp32s3 -
   scope and repeated boolean lifecycle branches:20 fewer code/test lines with
   the same operation/cancellation order and unconditional cleanup. Native checks
   and whitespace checks passed. No device, flash or deployment operation.
+
+## Public release preparation, 2026-12-02
+
+- Repository moved to https://github.com/bettertomorrow-dev/nwsppr. Local origin updated.
+- Removed personal Telegram identifiers from source, tests and documentation. Bot authorization now reads a validated positive numeric owner ID from the private owner file. Tests use synthetic accounts.
+- Removed obsolete illustration assets, generation prompts and related history entries.
+- Rewrote README for agent-assisted installation and deployment instructions for an arbitrary host. Added a credential-free environment example, required an explicit Compose LAN address, and made firmware output paths relative to the build user's data directory.
+- Added the self-documenting code and restricted-comments rule to AGENTS.md. Existing third-party notices and tool directives remain protected.
+- This preparation does not rewrite git history, publish a release, deploy the server or flash hardware.
+- Verification: 44 server/renderer tests, 25 portal tests and the native firmware checks passed. Compose validated with .env.example; all firmware build scripts passed shell syntax checks. No credential-token/private-key pattern matches or obsolete account/artwork references remained in current tracked files. Firmware was not rebuilt or flashed for these script-path changes.
+
+## Environment configuration and username owner, 2026-12-02
+
+- Compose now accepts plaintext DEVICE_TOKEN, HSL_API_KEY, TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER from the ignored .env. Both Git and Docker build-context ignores also cover .env variants while retaining .env.example. Legacy server file inputs remain supported.
+- TELEGRAM_OWNER accepts @username. The first matching private sender is bound to a numeric account ID in the persistent data volume. Subsequent access uses that ID so username reassignment cannot transfer ownership. Owner changes and damaged bindings fail closed until explicit maintenance.
+- Updated installation and migration docs. No deployment, token migration, real Telegram messages or device changes were performed.
+- Verification: all 50 server/renderer tests passed, including environment credentials, username enrollment, persisted identity, group/callback rejection, username reassignment, invalid configuration and damaged bindings. Compose validated against .env.example; .env, .env.backup and .env.local are ignored while .env.example remains trackable. Whitespace checks passed.
+
+## Live environment migration, 2026-12-02
+
+- Updated the existing Compose service to the current workspace image using a mode-0600, gitignored .env. Migrated existing credential values without rotation and preserved the published address, project name, data volume, three configured stops and polling offset.
+- Verified the configured username against the existing numeric owner through Telegram getChat and preseeded the persistent binding to preserve ownership. No Telegram messages were sent. Preserved the previous image and a private data snapshot with rollback configuration outside git.
+- All 50 server/renderer tests passed inside the new Docker image before deployment. The live container is healthy; credentials and configuration match the pre-migration installation. Health returned 200, unauthenticated frame access 401, and authenticated invalid input 400. A live HSL snapshot and PNG/30,000-byte frame render passed without changing device telemetry. Runtime uses environment credentials with only the existing data volume mounted.
+- Final scan found no active credential values in tracked files. .env is ignored and has mode 0600. No firmware flash, panel access, fault-guard clear or physical device acceptance occurred. Bot message receipt remains a human check.

@@ -1,56 +1,130 @@
 # Deployment
 
-The service is intended for a trusted LAN. Bind it to the server's LAN address, not a public interface. The address defaults to 192.168.100.22 and can be changed with `LAN_IP`; `PORT` defaults to 8088. The named volume stores stop configuration, battery telemetry and Telegram polling state.
+Run the service on a trusted LAN. Do not expose its HTTP port to the internet.
+Choose a stable server IPv4 address and reserve it in DHCP. `LAN_IP` is required;
+`PORT` defaults to 8088. The device must be able to reach that address.
 
-Register an HSL Digitransit Routing API key with HSL. Create a Telegram bot with BotFather and bind its owner file to the confirmed numeric ID `148776579`. Keep all four credential files outside the repository. Generate a separate random device token, for example:
+## Configuration
 
-```sh
-rtk proxy mkdir -p -m 700 "$HOME/.local/state/nwsppr/secrets"
-rtk proxy sh -c 'umask 077; openssl rand -hex 32 > "$HOME/.local/state/nwsppr/secrets/device-token"'
-```
-
-Set `DEVICE_TOKEN_PATH`, `HSL_API_KEY_PATH`, `TELEGRAM_BOT_TOKEN_PATH`, and `TELEGRAM_OWNER_ID_PATH` to absolute paths of files containing one value each. Docker bind mounts retain host permissions. The container runs as UID/GID 1000 by default, matching alex on this server, so it can read alex-owned mode-0600 files. Set `NWSPPR_UID` and `NWSPPR_GID` to the credential owner's IDs on another host before building. Keep the containing directory private. Do not put credential values in Compose environment variables or git.
-
-Run `rtk proxy docker compose build` and then `rtk proxy docker compose up -d` when ready to deploy. Check `rtk proxy docker compose ps` and `rtk proxy docker compose logs --tail 100`. `/healthz` reports process health, not HSL availability or device status. The device needs the same token and the LAN server URL. `DEVICE_PUBLIC_BASE_URL` tells the bot which address to publish in its connection string. Compose derives it from `LAN_IP` and the published `PORT`, including when that port differs from the container’s 8088 listener. For direct Node execution, set it explicitly to a numeric IPv4 HTTP address with an explicit port and trailing slash. Never use localhost or a Docker-internal address.
-
-To rotate a credential, replace its file securely, then recreate the container so file bind mounts pick up the replacement. Update the device token on the device as well. Preserve the named volume across upgrades. Back it up privately before changing or removing it. The supplied Compose file enables Telegram; omit its two Telegram environment variables and mounts to run HTTP without the bot.
-
-## This installation
-
-Compose project `nwsppr` runs on this Ubuntu server at `192.168.100.22:8088`. Its private environment file is `/home/alex/.local/state/nwsppr/deploy.env`; it contains mount paths and settings, not credential values. Use it for maintenance so Compose selects the existing project and volume:
+Copy the template into `.env` in the repository root and restrict access:
 
 ```sh
-rtk proxy docker compose --env-file /home/alex/.local/state/nwsppr/deploy.env -p nwsppr ps
-rtk proxy docker compose --env-file /home/alex/.local/state/nwsppr/deploy.env -p nwsppr up -d --build
-rtk proxy curl --fail http://192.168.100.22:8088/healthz
+rtk proxy cp .env.example .env
+rtk proxy chmod 600 .env
+rtk proxy openssl rand -hex 32
 ```
 
-Do not use `down -v` on this installation. Reserve the server's address in the router's DHCP configuration; reservation has not been verified here. Owner-only Telegram access is bound to numeric account 148776579. User receipt of Departures and Image was confirmed. Configuration and polling state survived a container restart.
+Edit `.env` locally. Put the generated random value in `DEVICE_TOKEN`, your
+Digitransit/HSL Routing API key in `HSL_API_KEY`, and your BotFather token in
+`TELEGRAM_BOT_TOKEN`. Set `TELEGRAM_OWNER` to your own `@username`, not the bot's
+username. Set `LAN_IP` to the server's reachable LAN IPv4 address. The example
+address is a placeholder. `NWSPPR_UID` and `NWSPPR_GID` default to 1000 and control
+the container user and data-volume ownership.
 
-## Device setup
+These are plaintext values. `.env` and `.env.*` are excluded from Git and the
+Docker build context, except the credential-free `.env.example`. Docker passes
+the selected values to the container as environment variables. Users with
+Docker administration access can inspect them. Do not share `docker compose
+config` or `docker inspect` output containing credentials. Keep tokens out of
+agent chat and logs. Single-quote values in `.env` if they contain `$` or `#`.
 
-Hold BOOT for about four seconds, release it, and scan the new setup QR. The captive page opens automatically on the tested phone. Its fallback is `http://192.168.4.1/`. In the updated portal, select a scanned Wi-Fi network or enter its SSID manually. Leave both Wi-Fi fields blank to retain the saved network. The eye button shows or hides the entered password. Request `/connect` or choose Connect device in the owner’s private Telegram bot chat, then copy the monospace connection string into Server connection. A blank connection field retains the saved server settings. The string contains the local device token, never the Telegram bot token or HSL key. Paste it into the form without opening it as a URL. Do not paste it into agent chat, logs or screenshots.
+For direct Node execution, use `node --env-file=.env server/main.js` and set
+`DEVICE_PUBLIC_BASE_URL` to `http://YOUR_SERVER_IP:8088/` in `.env`. Compose derives
+that URL from `LAN_IP` and `PORT`. Do not advertise localhost or a container-only
+address. Legacy `DEVICE_TOKEN_FILE`, `HSL_API_KEY_FILE`, `TELEGRAM_BOT_TOKEN_FILE`
+and `TELEGRAM_OWNER_ID_FILE` remain supported by the server for existing
+installations. Environment credential values take precedence over file values.
+The supplied Compose configuration uses `.env` values and has no secret-file mounts.
 
-The Wi-Fi editor can Save without testing or Forget the saved network. Test
-opens a warning about temporary disconnection; rejoin the same setup AP and
-resume the editor afterward. Each AP restoration provides a new five-minute
-window, with a thirty-second warning and an Add 5 minutes option.
+## Start and verify
 
-Main Save setup stores settings and then tests Wi-Fi and the server. The device
-shows success or the failing stage plus short-press update/four-second setup
-instructions, then sleeps. It does not restore the AP after final Save. Failed
-validation before submission stays in the form; failed connection tests after
-saving do not roll back the saved profiles. Drafts do not survive reboot or
-session completion.
+From the repository root, Compose reads `.env` automatically:
 
-The Telegram /connect feature was deployed to this home server on 2026-11-16. The private owner chat can use /connect or Connect device to copy the complete monospace string. Updated captive portal instructions still require the new firmware to be flashed. Building or using the simulator does not update the NOTE4C. See AGENTS.md for installation status.
+```sh
+rtk proxy docker compose -p nwsppr up -d --build
+rtk proxy docker compose -p nwsppr ps
+rtk proxy docker compose -p nwsppr logs --tail 100
+```
 
-## Firmware recovery
+Check `http://YOUR_SERVER_IP:8088/healthz`, substituting your address and port.
+Health reports process status, not HSL availability or device status. Open your
+bot's private chat and send `/start` from the account matching `TELEGRAM_OWNER`.
+Before binding, only that username is accepted, case-insensitively, with or
+without the `@` prefix in configuration. Other users and group messages cannot
+claim ownership. The bot saves your numeric account ID in
+`/data/telegram-owner.json` with mode 0600. Later commands and callbacks require
+that ID and its private chat, including after a server restart or a username
+change. Someone who later acquires your old username does not get access.
 
-Build the normal app with `rtk proxy sh firmware/informer/app/build.sh`. Its script forces diagnostic and accelerated timer flags OFF. Verify image hash, ESP32-S3/16 MB configuration, partition layout and backup before writing only the application at `0x20000`.
+To transfer ownership, stop the service, update `TELEGRAM_OWNER` in `.env`, remove
+`telegram-owner.json` from its data volume, then recreate the service. Keeping an
+old binding while changing the configured username makes the bot fail closed.
+Do not remove the whole volume. The first binding trusts Telegram's current
+username assignment; use a username you currently control.
 
-Enter ROM download without starting setup: hold RESET first, hold BOOT while keeping RESET pressed, release RESET, then release BOOT. Start the application with physical RESET and BOOT released. Opening a USB serial monitor has reset this unit into ROM download.
+Configure stops and routes, then verify Departures and Image with live HSL data.
+Confirm another account cannot access commands or callbacks. Bot previews do not
+contact the display. The display receives only the server address and device
+token, never the HSL key or Telegram token.
 
-A failed or interrupted display operation keeps `informer/panel_fault` set and prevents automatic retry. Preserve a private NVS backup and inspect the fault before any recovery. Clear it only through a deliberate, verified maintenance action, with authorization for one supervised refresh. Do not repeatedly clear a relatch. Full original-flash backup and installed-image receipts are recorded in AGENTS.md and kept privately outside git.
+The named `data` volume stores stops, battery telemetry, Telegram polling state
+and the owner binding. Preserve it across upgrades and back it up privately.
+Do not use `down -v` on an installation you want to preserve. To rotate a token,
+edit `.env` and run `docker compose -p nwsppr up -d` to recreate the container.
+After rotating the device token, update the display too. A container restart
+alone does not reload environment variables.
 
-Battery thresholds remain unconfigured pending calibration or explicitly experimental settings. Do not interpret the displayed percentage as calibrated capacity, or the six-hour timer interval as a measured runtime claim.
+To migrate an existing file-based deployment, privately copy its credential
+values into `.env`, set `TELEGRAM_OWNER` to your username and keep the existing
+Compose project name and data volume. The first matching private message creates
+the owner binding. Private credential files can remain for rollback.
+
+To run HTTP without Telegram, remove both Telegram environment entries from a
+local Compose copy. No bot credentials are needed in that mode.
+
+## Firmware and device setup
+
+Install renderer dependencies with `rtk proxy npm ci --prefix renderer`, then run
+`rtk proxy sh firmware/informer/app/build.sh`. Docker uses the pinned ESP-IDF
+image; build output goes to `${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/informer-build`.
+The normal build forces audio proof, diagnostic and timer proof options OFF.
+
+Before writing anything, inspect the connected device, verify ESP32-S3/16 MB
+configuration and its actual partition layout, and create and verify a private
+full-flash backup. The supplied application targets the prepared layout with
+its application at `0x20000`. Flash only that application after confirming the
+layout and image hash. Do not use a generated full-flash command or overwrite
+the bootloader, partition table, NVS or photo storage. A factory device with a
+different layout needs its own migration plan; this is not a universal installer.
+See [application details](firmware/informer/app/README.md).
+
+Enter ROM download by holding RESET, holding BOOT, releasing RESET, then releasing
+BOOT. Start the application with physical RESET and BOOT released. Opening a USB
+serial monitor has reset the tested unit into ROM download.
+
+Hold BOOT for about four seconds, release it and scan the setup QR. The fallback
+page is `http://192.168.4.1/`. Choose a 2.4 GHz Wi-Fi network, use `/connect` or
+Connect device in your private bot chat, and paste the monospace connection
+string into the setup form. Do not open it as a URL or share it in agent chat,
+logs or screenshots. It contains the device token.
+
+Blank Wi-Fi fields retain a saved network; a blank connection field retains
+saved server settings. Apply stages Wi-Fi changes. Test temporarily disconnects
+the phone; rejoin the same setup AP to see the result. Save changes persists
+settings, tests the connection and sleeps. A failed test after saving does not
+roll back saved profiles. Setup expires after five minutes of inactivity.
+
+Verify one timetable refresh with a short BOOT press. Record the observed device
+result separately from software tests. Building or starting the simulator does
+not install firmware or verify physical behavior.
+
+## Fault recovery and battery
+
+A failed or interrupted panel operation retains `informer/panel_fault` and blocks
+automatic retry. Inspect the fault and preserve a private NVS backup before
+recovery. Clearing the guard requires new explicit operator authorization for
+one supervised refresh. Do not repeatedly clear a relatch.
+
+Leave battery warning thresholds unconfigured until calibration. The displayed
+percentage is an estimate; sleep current, runtime and six-hour timer accuracy
+have not been measured. See [hardware evidence](HARDWARE_PROOF.md).
