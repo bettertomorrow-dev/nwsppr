@@ -164,7 +164,8 @@ Keeping an old binding while changing the configured username makes the bot fail
 closed. Do not remove the whole volume. The first binding trusts Telegram's
 current username assignment; use a username you currently control.
 
-Configure stops and routes, then verify Departures and Image with live HSL data.
+Select at least one route for each stop you want to see. A stop with no routes
+selected shows no departures. Verify Departures and Image with live HSL data.
 Confirm another account cannot access commands or callbacks. Bot previews do not
 contact the display. The display receives only the server address and device
 token, never the HSL key or Telegram token.
