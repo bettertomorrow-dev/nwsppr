@@ -1,7 +1,8 @@
-# Informer proof constraints
+# Hardware evidence
 
-Astra consultation on 2026-11-15 requires changes before device proof.
-This is implementation guidance, not physical verification or final approval.
+## Requirements for the initial hardware proof
+
+Astra set these requirements on 2026-11-15. The dated sections below record what was observed on the device.
 
 - Informer startup bypasses Application::Initialize and normal board constructor
   side effects, including button services, audio, NFC, LED, gallery and LAN
@@ -44,7 +45,7 @@ and runtime claims. USB operation alone does not prove battery behavior.
 
 Source evidence: pinned upstream custom_lcd_display.cc read_busy and
 EPD_TurnOnDisplay; board config/power BSP; Application::Initialize; main.cc;
-SleepManager::CanSleepNow. See AGENTS.md for checkout and original backup.
+SleepManager::CanSleepNow.
 
 ## Device observations, 2026-11-15
 
@@ -85,9 +86,7 @@ Native checks, browser simulator checks and the pinned production build pass;
 Astra approved software readiness after an independent final review. No new
 firmware has been flashed in this build. Earlier physical portal observations
 apply to the installed legacy UI and do not establish the new scan, draft,
-captive-browser, reconnection or persistence behavior. Complete the supervised
-hardware checklist in `/tmp/nwsppr-setup-plan-pir8kyxl/plan.md` before claiming
-physical acceptance. Keep the existing panel-fault and maintenance constraints.
+captive-browser, reconnection or persistence behavior. The next entry lists the setup checks pending at that point.
 
 
 ## Setup lifecycle acceptance pending, 2026-11-16
@@ -115,7 +114,7 @@ No device access or flashing occurred. Earlier physical gesture/display results
 do not establish behavior of this candidate, which also includes the unflashed
 updated setup portal.
 
-Complete `firmware/informer/button-audio-README.md`'s supervised checklist after
+The [button audio checklist](BUTTON_AUDIO.md#supervised-device-acceptance) applies after
 current device authorization. Confirm quiet/distinct30/60 ms cues, short release
 versus four-second threshold, no cue on long release, actual audible onset,
 power-switching pops, concurrent update/setup and silent timer/housekeeping.
@@ -192,3 +191,37 @@ Final Astra evidence review approved the implemented functional scope with no
 blocking changes and verified all78 source hashes against the build receipt.
 The limitations above remain; approval does not establish exhaustive hardware
 fault acceptance or unattended battery readiness.
+
+## Application flash, 2026-12-03
+
+The host verified a private 16 MiB backup against the device before writing.
+The installed partition table matched the build, OTA slot 0 was active, and
+the panel fault marker was clear. After operator confirmation, esptool wrote
+the 987,904-byte production image at `0x20000`. Readback matched SHA-256
+`443156b409653e51eb3a4c8b830edcf883aab15600b839560629731e0b2f8392`
+and matched the backup byte for byte from the start of flash to the app
+offset. The app-only write left photo storage outside the erase range.
+
+The running server recorded a fresh authenticated frame request at
+`2026-12-03T17:23:08.405Z`. The receipt establishes that the device reached
+the server. Display output and the phone's Wi-Fi setup result require direct
+observation.
+
+The pre-flash application matched image `4cf70f9f48a0` from the separate
+setup-screen worktree. That image had the redesigned join screen and Cancel
+setup returned to the timetable. The production image built from the main
+checkout replaced those changes. The source for the installed design was
+recovered from the checkpoint that matches the original build receipt.
+
+The corrected image combines the restored setup screen and Cancel behavior
+with the audit fixes. Before flashing, the host verified a new private 16 MiB
+snapshot against the device and confirmed the active slot and clear panel
+guard. The application-only write at `0x20000` and independent readback matched
+SHA-256 `2697f245d2e70e61a02dd59280558a2e83c86e1e472c4d4af6f4901b4d5de359`.
+The flash region before the application matched the new snapshot byte for byte.
+The server recorded a fresh authenticated frame request after the corrected
+flash at `2026-12-03T17:30:44.907Z`.
+
+On the physical device, the operator confirmed that the redesigned Wi-Fi setup
+screen appeared and that choosing **Cancel setup** in the phone portal returned
+the display to the timetable.

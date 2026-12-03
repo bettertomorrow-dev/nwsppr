@@ -18,24 +18,39 @@ export function createServer(options = {}) {
   const tokenFile = options.tokenFile ?? process.env.DEVICE_TOKEN_FILE;
   const timeoutMs = options.timeoutMs ?? 30000, providerMs = options.providerMs ?? 10000;
   const controller = new AbortController();
-  let busy = false, botFailed = false, botPromise;
+  let renderDone, renderWaiting = false, botFailed = false, botPromise;
   const active = new Set();
   const telemetryFile = join(dir, 'battery.json');
   async function battery() {
     try { const t = JSON.parse(await readFile(telemetryFile, 'utf8')); if (!Number.isFinite(t.receivedAt) || t.receivedAt > Date.now() || !Number.isInteger(t.percent) || t.percent < 0 || t.percent > 100) return null; return {percent:t.percent, ageMinutes:Math.floor((Date.now()-t.receivedAt)/60000)}; } catch { return null; }
   }
   async function snapshot(config, args = {}) { return fetcher(config, {...args, battery:Object.hasOwn(args,'battery') ? args.battery : await battery()}); }
-  // ponytail: one render at a time; use a bounded worker pool if demand grows.
   async function limitedRender(s, paths = {}) {
-    if (busy) throw Error('busy');
-    busy = true;
-    const abort = new AbortController();
-    const cancel = () => abort.abort();
-    controller.signal.addEventListener('abort',cancel,{once:true});
-    paths.signal?.addEventListener('abort',cancel,{once:true});
-    if (controller.signal.aborted || paths.signal?.aborted) cancel();
-    try { return await renderer(s, {...paths,signal:abort.signal,deadline:paths.deadline ?? Date.now()+30000}); }
-    finally { controller.signal.removeEventListener('abort',cancel); paths.signal?.removeEventListener('abort',cancel); busy = false; }
+    const deadline = paths.deadline ?? Date.now()+30000;
+    const signal = paths.signal ? AbortSignal.any([controller.signal, paths.signal]) : controller.signal;
+    const check = () => { if (signal.aborted || Date.now() >= deadline) throw Error('timeout'); };
+    check();
+    if (renderWaiting) throw Error('busy');
+    if (renderDone) {
+      renderWaiting = true;
+      let timeout, cancel;
+      try {
+        await Promise.race([renderDone, new Promise((_, reject) => {
+          cancel = () => reject(Error('timeout'));
+          signal.addEventListener('abort', cancel, {once:true});
+          timeout = setTimeout(cancel, Math.max(0, deadline-Date.now()));
+        })]);
+        check();
+      } finally {
+        clearTimeout(timeout);
+        signal.removeEventListener('abort', cancel);
+        renderWaiting = false;
+      }
+    }
+    const {promise, resolve} = Promise.withResolvers();
+    renderDone = promise;
+    try { return await renderer(s, {...paths, signal, deadline}); }
+    finally { renderDone = undefined; resolve(); }
   }
   const server = http.createServer(async (req, res) => {
     const error = (status, code) => { if (!res.destroyed && !res.headersSent) res.writeHead(status, {'content-type':'application/json', 'cache-control':'no-store'}).end(JSON.stringify({error:code})); };

@@ -24,9 +24,10 @@ the request is latched, so another press is unnecessary. The button watcher
 never drives the panel or radio. Short presses during setup do not change modes.
 
 The main owner joins the watcher and HTTP handlers, stops scanning and Wi-Fi,
-and releases setup network resources before the fresh request. A queued Save
-has a claim point after HTTP join: exit before the claim discards its draft;
-already claimed writes finish. Completed Forget/Reset actions remain effective.
+and releases setup network resources before the fresh request. The Save
+handler checks for a requested exit before starting the profile writes.
+Once the writes start, the handler finishes them before the fresh request.
+Completed Forget/Reset actions remain effective.
 No settings are implicitly saved by the hardware gesture. Missing saved
 settings lead to the existing local update-error screen. Unsafe cleanup keeps
 the owned context alive and stays awake instead of fetching or sleeping.
@@ -58,12 +59,11 @@ rtk proxy sh firmware/informer/app/build-timer-proof.sh
 
 Native tests and compilation cannot establish actual volume, first audible
 sample time, power-switching pops, electrical shutdown or sleep consumption.
-The implementation needs independent Supervisor review before hardware testing.
 The setup watcher has a separate two-second join budget; the underlying HTTP
 and Wi-Fi teardown APIs do not establish a hard cleanup deadline.
 
 The ES8311 codec sources are vendored from Espressif's `esp_codec_dev` 1.5.4
-with their license and file hashes in `vendor/esp_codec_dev/README.md`. The stock
+with their license and file hashes recorded in [codec provenance](CODEC_PROVENANCE.md). The stock
 I²S and I²C adapters are not used. Audio uses a deadline-bound control adapter
 and direct I²S TX, without the upstream microphone or voice services.
 
@@ -82,9 +82,7 @@ acceptance. Host tests do not prove a hard real-time cleanup bound.
 
 Use the existing project maintenance procedure after current device-write
 authorization and software review. Record the actual installed application and
-its hash for rollback. The current source also includes the updated setup
-portal, which predates this feature and has not yet been physically accepted.
-Do not confuse an integrated source build with the installed firmware.
+its hash for rollback. Record observations against the installed firmware version. Earlier observations and their scope are in [hardware evidence](HARDWARE_PROOF.md).
 
 - Begin at conservative gain. Listen for loud startup/shutdown pops as well as
   the cue itself. Confirm short and long cues are quiet and easy to distinguish.
@@ -107,15 +105,13 @@ Do not confuse an integrated source build with the installed firmware.
 
 Use RESET-first ROM entry. Flash only the reviewed application, verify the write
 and preserve private backups and settings. Do not clear a panel fault as part of
-an audio test. A fault relatch ends the run. Hardware results and the final
-Supervisor decision belong in AGENTS.md and HARDWARE_PROOF.md.
+an audio test. A fault relatch ends the run. Record hardware results in [hardware evidence](HARDWARE_PROOF.md).
 
 ## Awake audio diagnostic
 
 The first production test updated the timetable, but the user heard no click.
 The sleeping application removes its USB serial port, preventing a normal live
-capture. Build `app/build-audio-proof.sh` for a separate panel-free diagnostic in
-`~/.local/share/nwsppr/informer-audio-proof-build`. Independent review is required
+capture. Run `rtk proxy sh firmware/informer/app/build-audio-proof.sh` from the repository root for a panel-free diagnostic. Output goes to `${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/informer-audio-proof-build`. Independent review is required
 before installation. The proof uses the same audio worker and battery gate,
 stays awake for five minutes and accepts short/four-second BOOT gestures. It
 does not initialize NVS, networking or the panel. Existing screen content stays
@@ -144,6 +140,4 @@ This tests a startup-mute hypothesis suggested by a
 The NOTE4C amplifier model and minimum settling time remain unverified. The
 audible result supports startup settling without establishing whether codec or
 amplifier caused the earlier silence. The user approved the observed delay;
-this is not a measurement of exact audible onset. Final normal-firmware
-acceptance, including the requested long-only gain increase, remains separate
-from the panel-free proof results.
+this is not a measurement of exact audible onset. See the [production firmware observations](HARDWARE_PROOF.md#setup-return-and-final-gain-2026-11-16) for the final normal build and long-only gain increase.

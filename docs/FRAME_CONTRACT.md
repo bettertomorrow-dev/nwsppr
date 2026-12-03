@@ -24,9 +24,11 @@ Implemented contract for firmware and the shared server. Clockwise portrait rota
   code. Use 401 for authentication failure, 400 for invalid input, 502 for
   provider failure, 504 for provider timeout, 503 for unavailable configuration.
   Errors never contain credentials or upstream request URLs with tokens.
-- Initial engineering limits: Wi-Fi association/DHCP 30 seconds, total HTTP
-  fetch 30 seconds, provider fetch 10 seconds. Hardware testing may adjust
-  these finite limits. Panel operations have one 120-second absolute deadline. A timeout propagates as failure and inhibits further panel commands.
+- Wi-Fi association/DHCP and HTTP fetch each have a separate 30-second limit.
+  Provider fetch has a 10-second limit. Panel operations share one absolute
+  120-second deadline. A panel timeout inhibits further panel commands.
+- The server runs one render at a time and allows one request to wait within
+  its original deadline. Further requests return HTTP 503 with `busy`.
 - Fetch failure displays a local error with attempted-at time, battery, and
   last successful snapshot time. Unknown clock state displays Time unavailable.
   Persist last successful snapshot only after validated frame and completed
@@ -34,4 +36,4 @@ Implemented contract for firmware and the shared server. Clockwise portrait rota
 - `GET /healthz` reports process health without secrets or transport data.
   This route does not wake or update the device.
 
-Stop configuration and snapshot interfaces are specified in SERVER_CONTRACT.md. Hardware evidence and outstanding physical limits are recorded separately in HARDWARE_PROOF.md.
+See the [server contract](SERVER_CONTRACT.md) for stop configuration and snapshot interfaces, and [hardware evidence](HARDWARE_PROOF.md) for device observations.

@@ -64,7 +64,6 @@ export function renderHtml(snapshot) {
       };
     }),
   }));
-  // Only local SVG assets and the bundled font use unescaped template tags.
   return Mustache.render(template, {
     interFont, updateSvg, batterySvg:batteryIcon(percent),
     updated:updated(snapshot), batteryText:percent === null ? '?' : `${percent}%`,

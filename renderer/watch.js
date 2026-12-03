@@ -25,7 +25,6 @@ function changed() {
   timer = setTimeout(render, 150);
 }
 
-// Watch directories so editor saves that replace a file remain observable.
 const watchers = [
   watch(root, (_event, name) => { if (sources.has(String(name))) changed(); }),
   watch(new URL('icons/', root), changed),
@@ -36,7 +35,6 @@ function stop() {
   stopping = true;
   clearTimeout(timer);
   for (const watcher of watchers) watcher.close();
-  // Let an active render finish so its browser can close normally.
 }
 process.once('SIGINT', stop);
 process.once('SIGTERM', stop);

@@ -12,6 +12,8 @@ rtk proxy c++ -std=c++17 -Wall -Wextra -Werror -I app/main app/main/button_audio
 rtk proxy "$task_test_dir/button-audio"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror setup_button_test.cc -o "$task_test_dir/setup-button"
 rtk proxy "$task_test_dir/setup-button"
+rtk proxy c++ -std=c++17 -Wall -Wextra -Werror setup_password_test.cc -o "$task_test_dir/setup-password"
+rtk proxy "$task_test_dir/setup-password"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror setup_exit_policy_test.cc -o "$task_test_dir/setup-exit-policy"
 rtk proxy "$task_test_dir/setup-exit-policy"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror battery.cc battery_policy_test.cc -o "$task_test_dir/battery"

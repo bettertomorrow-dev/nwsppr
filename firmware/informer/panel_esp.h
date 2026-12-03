@@ -1,7 +1,6 @@
 #pragma once
 #include "panel_sequence.h"
 
-// One instance owns GPIO 6 and 8-13 for one refresh. Not thread-safe.
 class EspPanel final : public PanelOps {
 public:
     bool begin() override;

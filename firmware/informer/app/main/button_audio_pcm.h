@@ -6,8 +6,6 @@ constexpr int kButtonAudioRate = 16000;
 constexpr int kButtonAudioPeak = 4096;
 constexpr int kButtonAudioLongPeak = 8192;
 constexpr size_t kShortSamples = 480, kLongSamples = 960;
-// Triangular carrier with a short linear envelope; small amplitude avoids
-// clipping.
 inline int16_t ButtonAudioSample(ButtonCue cue, size_t index) {
   const size_t n = cue == ButtonCue::Short ? kShortSamples : kLongSamples;
   if (index >= n || index == 0 || index == n - 1)

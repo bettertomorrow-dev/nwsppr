@@ -1,4 +1,3 @@
-// Native: c++ -std=c++17 -Wall -Wextra -Werror -I firmware/informer -I firmware/informer/config_store_test_stubs firmware/informer/setup_form_test.cc -o /tmp/setup-form-test
 #include "setup_form.h"
 #include <cassert>
 #include <cstdio>
@@ -17,25 +16,14 @@ int main(int argc, char** argv) {
  assert(!valid_text("\xc0\x80") && !valid_text("\xed\xa0\x80") && !valid_text("\xc2\x80"));
  uint32_t revision=0; assert(revision_number("4294967295", revision) && revision==UINT32_MAX);
  assert(!revision_number("4294967296", revision) && !revision_number("-1", revision));
- const char* nonce="0123456789abcdef0123456789abcdef";
- const std::string base=std::string("csrf=")+nonce+"&ssid=&password=&endpoint=&token=";
- auto check=[&](std::string s,bool expect,bool credentials=true){SetupCandidate c{};assert(parse(s.data(),c,nonce,credentials)==expect);return c;};
- auto c=check(base,true);assert(resolve_saved(c));assert(!strcmp(c.token,"saved-token")&&!strcmp(c.ssid,"saved"));
- check(base+"&csrf="+nonce,false);check(base+"&unknown=x",false);
- check("csrf=wrong&ssid=&password=&endpoint=&token=",false);
- check(base+"%00",false);check(base+"%x1",false);
- check(std::string("csrf=")+nonce,true,false);
- check(std::string("csrf=")+nonce+"&ssid=x",false,false);
- check(std::string("csrf=")+nonce+"&ssid="+std::string(33,'a')+"&password=&endpoint=&token=",false);
- check(std::string("csrf=")+nonce+"&ssid=x&password=&endpoint=http%3A%2F%2F192.168.100.22%3A8088%2Fv1%2Fframe&token=new",true);
- check(std::string("csrf=")+nonce+"&ssid=x&password=&endpoint=http%3A%2F%2Fbad%3A8088%2Fv1%2Fframe&token=x",false);
  SetupCandidate stored{};strcpy(stored.ssid,"saved");assert(resolve_wifi(stored));assert(!strcmp(stored.password,"private"));
  SetupCandidate open{};strcpy(open.ssid,"other open network");assert(resolve_wifi(open));assert(!open.password[0]);
- SetupCandidate original{};assert(resolve_saved(original));assert(!configuration_changed(original));
+ SetupCandidate original{};assert(resolve_saved(original));assert(!strcmp(original.token,"saved-token")&&!strcmp(original.ssid,"saved"));assert(!configuration_changed(original));
  strcpy(original.password,"different");assert(configuration_changed(original));strcpy(original.password,"private");
  strcpy(original.token,"different");assert(configuration_changed(original));strcpy(original.token,"saved-token");
  have_server=false;assert(configuration_changed(original));have_server=true;
  have_wifi=false;assert(configuration_changed(original));have_wifi=true;
- have_server=false;c=check(base,true);assert(!resolve_saved(c));have_server=true;have_wifi=false;c=check(base,true);assert(!resolve_saved(c));
+ SetupCandidate missingServer{};have_server=false;assert(!resolve_saved(missingServer));have_server=true;
+ SetupCandidate missingWifi{};have_wifi=false;assert(!resolve_saved(missingWifi));
  puts("setup form checks passed");
 }

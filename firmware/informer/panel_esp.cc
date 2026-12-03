@@ -31,7 +31,6 @@ bool EspPanel::delay_ms(unsigned ms) {
 }
 bool EspPanel::begin() {
     deadline_ = esp_timer_get_time() + 120000000LL;
-    // Preload and select GPIO before releasing holds left by shutdown.
     if (!level(power, 0) || !configure(1ULL << power, GPIO_MODE_OUTPUT) ||
         gpio_hold_dis(power) != ESP_OK || !configure(pins, GPIO_MODE_INPUT)) return false;
     for (auto pin : interface_pins) if (gpio_hold_dis(pin) != ESP_OK) return false;
@@ -69,7 +68,6 @@ bool EspPanel::command(uint8_t byte) { return transfer(false, &byte, 1); }
 bool EspPanel::data(const uint8_t* bytes, size_t size) { return transfer(true, bytes, size); }
 bool EspPanel::shutdown() {
     bool ok = true;
-    // No peripheral can continue clocking while the interface is disconnected.
     ok = configure(pins, GPIO_MODE_INPUT) && ok;
     ok = level(power, 0) && ok;
     ok = configure(1ULL << power, GPIO_MODE_OUTPUT) && ok;

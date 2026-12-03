@@ -2,7 +2,7 @@
 #include <cassert>
 #include <climits>
 int main() {
-    const BatteryThresholds t{3600, 3300, 100}; // synthetic, not device thresholds
+    const BatteryThresholds t{3600, 3300, 100};
     auto d = BatteryPolicy(3700, t, BatteryState::Unknown);
     assert(d.configured && d.state == BatteryState::Normal && !d.alert);
     d = BatteryPolicy(3600, t, d.state); assert(d.state == BatteryState::Warning && d.alert);

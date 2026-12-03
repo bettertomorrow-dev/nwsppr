@@ -39,7 +39,6 @@ struct ButtonAudioState {
   }
 };
 
-// Remaining time for the first PCM submission; zero means the cue is stale.
 inline int ButtonAudioStartRemainingMs(int64_t recognized_us, int64_t now_us) {
   const int64_t left =
       (recognized_us + kButtonAudioFirstPcmWindowUs - now_us) / 1000;

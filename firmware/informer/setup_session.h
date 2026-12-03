@@ -14,12 +14,10 @@ struct TestResult {
         wifi={true,wifi_ok,false}; server={};
         error=wifi_ok?"":"wifi_failed";
     }
-    void record(bool wifi_ok, bool server_ok, bool wifi_saved, bool server_saved) {
-        wifi = {true, wifi_ok, wifi_saved};
-        server = {wifi_ok, wifi_ok && server_ok, server_saved};
+    void record(bool wifi_ok, bool server_ok) {
+        wifi = {true, wifi_ok, false};
+        server = {wifi_ok, wifi_ok && server_ok, false};
         error = !wifi_ok ? "wifi_failed" : !server_ok ? "server_failed" : "";
-        if ((wifi_ok && !wifi_saved) || (wifi_ok && server_ok && !server_saved))
-            error = "persistence_failed";
     }
 };
 struct WifiTestState {

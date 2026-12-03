@@ -35,7 +35,6 @@ static bool storage_ok, panel_fault;
 static uint8_t *frame;
 static BatteryReading battery;
 #ifdef INFORMER_DIAGNOSTIC
-// Fixed-width, versioned NVS blob. Fields not reached stay -1.
 enum Field { RESET, WAKE, ENTRY, PRE_MAGIC, PRE_RELEASE, PRE_FAULT, PRE_PROGRESS,
  PRE_CLOCK, PRE_BATTERY, INIT_ERR, OPEN_ERR, FAULT_ERR, FAULT_VALUE,
  SSID_OPEN, SSID_QUERY, SSID_PRESENT, PASSWORD_OPEN, PASSWORD_QUERY, PASSWORD_PRESENT, ENDPOINT_OPEN, ENDPOINT_QUERY, ENDPOINT_PRESENT,
@@ -87,24 +86,24 @@ static void time_text(uint64_t epoch, char *out, size_t len) {
     time_t t = static_cast<time_t>(epoch); tm local{};
     if (!localtime_r(&t, &local) || !strftime(out, len, "%d.%m.%Y %H:%M", &local)) snprintf(out, len, "Time unavailable");
 }
-static bool draw_setup(const char *ssid, const char *password, const char *message) {
+static bool draw_setup(const char *ssid, const char *password) {
     if (panel_fault || !frame) return false;
-    informer::draw_setup_screen(frame, ssid, password, message); return refresh();
+    informer::draw_setup_screen(frame, ssid, password); return refresh();
 }
 static bool draw_setup_notice(const char* title,const char* detail,bool terminal,bool return_to_setup) {
     if(panel_fault||!frame)return false;
     informer::draw_setup_notice(frame,title,detail,terminal,return_to_setup);return refresh();
 }
 static SetupProbeResult probe_wifi(const SetupCandidate& c) {
-    if (panel_fault) return {false,false,"Display unavailable"};
+    if (panel_fault) return {false,false};
     const bool ok=test_wifi_with_config(c.ssid,c.password)==FetchError::ok;
-    return {ok,false,ok?"Wi-Fi connected":"Wi-Fi test failed"};
+    return {ok,false};
 }
 static SetupProbeResult probe(const SetupCandidate& c) {
-    if (panel_fault || !frame) return {false, false, "Display unavailable"};
+    if (panel_fault || !frame) return {false, false};
     bool wifi = false; uint64_t epoch = 0;
     auto result = fetch_frame_with_config(c.ssid, c.password, c.endpoint, c.token, frame, kFrameSize, battery.mv, battery.percent, epoch, wifi);
-    return {wifi, result == FetchError::ok, result == FetchError::ok ? "Connection successful" : (wifi ? "Server test failed" : "Wi-Fi test failed")};
+    return {wifi, result == FetchError::ok};
 }
 #endif
 static bool missing_configuration() {
@@ -149,7 +148,11 @@ static void update() {
         char attempt[48], previous[48], power[48];
         time_text(state.clock_valid ? now()/1000000 : 0, attempt, sizeof attempt);
         time_text(last, previous, sizeof previous); battery_text(power, sizeof power);
-        informer::draw_error_screen(frame, "Update failed", attempt, previous, power); refresh();
+        if (result == FetchError::missing_config)
+            informer::draw_setup_notice(frame, "SETUP REQUIRED",
+                "Wi-Fi or server settings missing.", true, false);
+        else informer::draw_error_screen(frame, "Update failed", attempt, previous, power);
+        refresh();
     }
 #endif
 }
@@ -181,7 +184,6 @@ static void run_audio_proof() {
     const int64_t end = esp_timer_get_time() + 300LL * 1000000;
     ESP_LOGI("audio_proof", "Ready for five minutes; release BOOT before each gesture");
     while (esp_timer_get_time() < end) {
-        // Wait for release first; a hold can never produce a second cue.
         while (!rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time() < end) delay(10);
         while (rtc_gpio_get_level(GPIO_NUM_0) && esp_timer_get_time() < end) delay(10);
         if (esp_timer_get_time() >= end) break;

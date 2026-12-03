@@ -7,7 +7,7 @@ static void entry_hold_requires_debounced_release() {
         assert(button.sample(false, t) == SetupButtonEvent::None);
     assert(button.sample(true, 5010000) == SetupButtonEvent::None);
     assert(button.sample(true, 5059999) == SetupButtonEvent::None);
-    assert(button.sample(true, 5060000) == SetupButtonEvent::None); // armed
+    assert(button.sample(true, 5060000) == SetupButtonEvent::None);
     assert(button.sample(false, 5070000) == SetupButtonEvent::Press);
     assert(button.sample(true, 5170000) == SetupButtonEvent::ShortRelease);
 }
@@ -15,7 +15,7 @@ static void entry_hold_requires_debounced_release() {
 static void long_hold_fires_once_and_release_adds_nothing() {
     SetupButtonState button;
     assert(button.sample(true, 0) == SetupButtonEvent::None);
-    assert(button.sample(true, 50000) == SetupButtonEvent::None); // armed
+    assert(button.sample(true, 50000) == SetupButtonEvent::None);
     assert(button.sample(false, 60000) == SetupButtonEvent::Press);
     assert(button.sample(false, 4059000) == SetupButtonEvent::None);
     assert(button.sample(false, 4060000) == SetupButtonEvent::Long);

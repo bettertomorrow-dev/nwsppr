@@ -7,3 +7,7 @@ data/
 *.log
 __pycache__/
 *.py[cod]
+/renderer/demo-preview.*
+/renderer/demo-frame.bin
+/renderer/four-stops-preview.*
+/renderer/four-stops-frame.bin

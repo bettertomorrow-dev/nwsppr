@@ -1,4 +1,3 @@
-// c++ -std=c++17 -Wall -Wextra -Werror -I firmware/informer/config_store_test_stubs firmware/informer/config_store.cc firmware/informer/config_store_test.cc -o /tmp/config-store-test && /tmp/config-store-test
 #include "config_store.h"
 #include "nvs.h"
 #include <cassert>

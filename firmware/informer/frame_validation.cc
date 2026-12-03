@@ -3,6 +3,9 @@
 #include <cstring>
 
 namespace {
+constexpr uint64_t kStartOf2020Utc = 1577836800ULL;
+constexpr uint64_t kEndOf2099Utc = 4102444799ULL;
+
 bool equal(const char* value, const char* expected) {
     return value && std::strcmp(value, expected) == 0;
 }
@@ -40,16 +43,16 @@ FrameError FrameValidator::begin(const FrameMetadata& m) {
         if (hi < 0 || lo < 0) return error_ = FrameError::checksum_metadata;
         expected_[i] = static_cast<uint8_t>((hi << 4) | lo);
     }
-    // 2020-01-01 through 2099-12-31 UTC. No trusted clock is required.
+
     if (!m.snapshot_time || !*m.snapshot_time) return error_ = FrameError::snapshot_time;
     uint64_t epoch = 0;
     for (const char* p = m.snapshot_time; *p; ++p) {
-        if (*p < '0' || *p > '9' || epoch > 4102444799ULL / 10)
+        if (*p < '0' || *p > '9' || epoch > kEndOf2099Utc / 10)
             return error_ = FrameError::snapshot_time;
         epoch = epoch * 10 + (*p - '0');
-        if (epoch > 4102444799ULL) return error_ = FrameError::snapshot_time;
+        if (epoch > kEndOf2099Utc) return error_ = FrameError::snapshot_time;
     }
-    if (epoch < 1577836800ULL) return error_ = FrameError::snapshot_time;
+    if (epoch < kStartOf2020Utc) return error_ = FrameError::snapshot_time;
     snapshot_time_ = epoch;
 #ifdef ESP_PLATFORM
     if (psa_crypto_init() != PSA_SUCCESS || psa_hash_setup(&hash_, PSA_ALG_SHA_256) != PSA_SUCCESS)

@@ -31,7 +31,6 @@ void wifi_event(void* arg, esp_event_base_t base, int32_t id, void*) {
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) xEventGroupSetBits(group, kIp);
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) xEventGroupSetBits(group, kFail);
 }
-// Returns 1 for ready, 0 on deadline, -1 on error.
 int ready(int fd, bool write, int64_t deadline) {
     for (;;) {
         int64_t left = deadline - esp_timer_get_time();
@@ -146,7 +145,6 @@ static FetchError connect_candidate(const char* ssid, const char* password, cons
     if (inet_pton(AF_INET, ip, &address.sin_addr) != 1) return FetchError::missing_config;
     snprintf(host, sizeof host, "%s:%lu", ip, port);
     }
-    // Suppress IDF network diagnostics while credentials are configured.
     esp_log_level_set("wifi", ESP_LOG_NONE);
     FetchError result = FetchError::wifi;
     EventGroupHandle_t group = xEventGroupCreate();
@@ -173,8 +171,6 @@ static FetchError connect_candidate(const char* ssid, const char* password, cons
     wifi_ok = true;
     result = wifi_only ? FetchError::ok : request_frame(address, host, token, buffer, mv, percent, snapshotEpoch);
 cleanup:
-    // A failed teardown may leave an event callback owning group. Keep the
-    // entire context alive and awake rather than destroy it or start new work.
     if (started) { esp_wifi_disconnect(); if (esp_wifi_stop() != ESP_OK) unsafe_network(); }
     if (wh && esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wh) != ESP_OK) unsafe_network();
     if (ih && esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ih) != ESP_OK) unsafe_network();

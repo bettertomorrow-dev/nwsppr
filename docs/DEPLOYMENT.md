@@ -96,7 +96,7 @@ its application at `0x20000`. Flash only that application after confirming the
 layout and image hash. Do not use a generated full-flash command or overwrite
 the bootloader, partition table, NVS or photo storage. A factory device with a
 different layout needs its own migration plan; this is not a universal installer.
-See [application details](firmware/informer/app/README.md).
+See [application details](FIRMWARE.md).
 
 Enter ROM download by holding RESET, holding BOOT, releasing RESET, then releasing
 BOOT. Start the application with physical RESET and BOOT released. Opening a USB
@@ -111,8 +111,12 @@ logs or screenshots. It contains the device token.
 Blank Wi-Fi fields retain a saved network; a blank connection field retains
 saved server settings. Apply stages Wi-Fi changes. Test temporarily disconnects
 the phone; rejoin the same setup AP to see the result. Save changes persists
-settings, tests the connection and sleeps. A failed test after saving does not
-roll back saved profiles. Setup expires after five minutes of inactivity.
+settings, tests the connection and sleeps. Check the display for the test
+result. If storage fails, the portal keeps the draft open for retry. A failed
+connection test keeps the saved profiles. The setup window expires five minutes after the AP starts or returns after a
+test. The portal offers a five-minute extension near the deadline. A new
+four-second BOOT hold during setup discards unsaved edits and requests a
+timetable with the saved settings.
 
 Verify one timetable refresh with a short BOOT press. Record the observed device
 result separately from software tests. Building or starting the simulator does

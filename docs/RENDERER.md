@@ -1,6 +1,13 @@
 # Renderer
 
-The renderer takes the shared snapshot shape from `SERVER_CONTRACT.md` and supports zero to four stops. It uses Playwright with pinned Chromium for the HTML screenshot, maps the pixels to black, white, yellow and red, rotates clockwise into 400 × 300 panel orientation, then packs four 2-bit pixels per byte, MSB first. Run `npm ci` and `npx playwright install chromium` in this directory, then `npm test` or `npm run render:demo`.
+The renderer takes the shared snapshot shape from the [server contract](SERVER_CONTRACT.md) and supports zero to four stops. It uses Playwright with pinned Chromium for the HTML screenshot, maps the pixels to black, white, yellow and red, rotates clockwise into 400 × 300 panel orientation, then packs four 2-bit pixels per byte, MSB first. From the repository root, install the dependencies and Chromium, then run tests or generate previews.
+
+```sh
+rtk proxy npm ci --prefix renderer
+rtk proxy sh -c 'cd renderer && npx playwright install chromium'
+rtk proxy npm test --prefix renderer
+rtk proxy npm --prefix renderer run render:demo
+```
 
 The demo fixture uses synthetic departures for the verified stop names Kaapelitehdas and Salmisaari. The demo label appears only when `snapshot.demo === true`. `render(snapshot, {pngPath, framePath})` writes the PNG and 30,000-byte device frame and returns both buffers.
 
@@ -24,11 +31,11 @@ Battery segment states, from full to empty:
 
 Unknown/invalid battery shows an empty outline and ?. Old telemetry retains its age note. This visual widget does not enable device-side low-battery warnings or calibrate the voltage-derived estimate. Chromium LCD text antialiasing is disabled so four-color conversion does not turn subpixel text fringes into coloured pixels.
 
-`npm run render:demo` writes both three-stop and four-stop synthetic examples as PNG, HTML and packed frames. HTML files are standalone previews of the browser layout; the PNG files are the palette-converted images actually used on the panel. No firmware change is needed for this redesign.
+`npm run render:demo` writes synthetic three-stop and four-stop examples under `renderer/` as PNG, HTML and packed frames. It also writes a text preview for the three-stop example. Generate these local previews with the command below. Git and Docker ignore the output files.
 
 Body text uses bundled Inter Variable 4.1 from the [official release](https://github.com/rsms/inter/releases/tag/v4.1), embedded as WOFF2 with its license in `fonts/Inter-LICENSE.txt`. Numeric text uses the same Inter face with tabular numerals. The header/table separator uses a 1px dotted border. InterVariable.woff2 SHA256: `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`.
 
-Numeric fields use Inter with `font-variant-numeric: tabular-nums` and `text-rendering: geometricPrecision`. The latter avoids per-glyph pixel rounding in Chromium so all ten digits retain equal advances. Browser checks measure every digit and verify Inter is loaded. The previous separate DejaVu font is no longer needed and has been removed.
+Numeric fields use Inter with `font-variant-numeric: tabular-nums` and `text-rendering: geometricPrecision`. The latter avoids per-glyph pixel rounding in Chromium so all ten digits retain equal advances. Browser checks measure every digit and verify Inter is loaded.
 
 ## Editing the design
 
@@ -48,8 +55,8 @@ For automatic regeneration while editing, run:
 rtk proxy npm --prefix renderer run render:watch
 ```
 
-This renders once, then reruns `cli.js` whenever `template.html`, `template.js`, `index.js`, `cli.js`, or an icon/font changes. Each run starts a fresh process, so cached templates and assets are reloaded. Generated HTML, PNG, frame and text previews are not watched. Template errors appear in the terminal; saving a fix triggers another render. Stop with Ctrl+C. The small `watch.js` script uses Node standard-library directory watchers, handles atomic editor saves, and queues changes during an active render. It adds no dependency. Verified on this Ubuntu host with Node 24.19.0.
+This renders once, then reruns `cli.js` whenever `template.html`, `template.js`, `index.js`, `cli.js`, or an icon/font changes. Each run starts a fresh process, so cached templates and assets are reloaded. Generated HTML, PNG, frame and text previews are not watched. Template errors appear in the terminal; saving a fix triggers another render. Stop with Ctrl+C. The small `watch.js` script uses Node standard-library directory watchers, handles atomic editor saves, and queues changes during an active render. It adds no dependency.
 
 Open a generated HTML preview in the browser and refresh the tab after regeneration. Watch mode updates the files; it does not add browser live reload.
 
-Open `renderer/demo-preview.html` or `renderer/four-stops-preview.html` for filled HTML examples, or their PNG files to inspect exact panel colours. The template source itself contains placeholders, so use the generated examples for preview. The running service reads the template at startup. Local execution needs a restart; this Docker installation needs `rtk proxy docker compose --env-file /home/alex/.local/state/nwsppr/deploy.env -p nwsppr up -d --build` to apply edits.
+Open `renderer/demo-preview.html` or `renderer/four-stops-preview.html` for filled HTML examples, or their PNG files to inspect exact panel colours. The template source itself contains placeholders, so use the generated examples for preview. The running service reads the template at startup. Restart a locally running server after edits. For Compose, rebuild and recreate the service from the repository root with `rtk proxy docker compose -p nwsppr up -d --build`.
