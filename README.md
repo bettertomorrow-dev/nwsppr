@@ -5,8 +5,6 @@ The device fetches a timetable from your home server when you press BOOT, refres
 its e-paper screen, then returns to deep sleep. A private Telegram bot manages
 stops, routes, directions and display labels, and sends timetable previews.
 
-Source: [bettertomorrow-dev/nwsppr](https://github.com/bettertomorrow-dev/nwsppr).
-
 The portrait layout shows up to four stops. One to three stops get three departures
 each; four stops get two each. Hold the display with USB on the right to read it.
 Bot requests contact the server, without waking the display.
