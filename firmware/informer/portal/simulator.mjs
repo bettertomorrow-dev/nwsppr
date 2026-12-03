@@ -13,7 +13,7 @@ export function createSimulator({port=8090,host="127.0.0.1",bodyDeadlineMs=10000
  reset();
  function expired(){return session.phase==="expired"||(!["testing","finalizing","resetting","sleeping"].includes(session.phase)&&Date.now()>=session.deadline)}
  function resolveWifi(){const d=session.draft;if(!d.ssid)return !d.password&&session.profile?{...session.profile}:null;return {ssid:d.ssid,password:d.password||(session.profile?.ssid===d.ssid?session.profile.password:"")}}
- function hasChanges(){const w=resolveWifi(),s=parseConnection(session.draft.connection||session.serverProfile),stored=parseConnection(session.serverProfile);return w&&s?!!(!session.profile||w.ssid!==session.profile.ssid||w.password!==session.profile.password||!stored||s.endpoint!==stored.endpoint||s.token!==stored.token):Object.values(session.draft).some(Boolean)}
+ function hasChanges(){if(session.saveFailedRevision===session.revision)return true;const w=resolveWifi(),s=parseConnection(session.draft.connection||session.serverProfile),stored=parseConnection(session.serverProfile);return w&&s?!!(!session.profile||w.ssid!==session.profile.ssid||w.password!==session.profile.password||!stored||s.endpoint!==stored.endpoint||s.token!==stored.token):Object.values(session.draft).some(Boolean)}
  function apWindow(){session.deadline=Date.now()+sessionDurationMs;session.ap_generation++}
  function send(res,status,obj){res.writeHead(status,{"content-type":"application/json","cache-control":"no-store"});res.end(JSON.stringify(obj))}
  const server=http.createServer(async(req,res)=>{
@@ -64,25 +64,27 @@ export function createSimulator({port=8090,host="127.0.0.1",bodyDeadlineMs=10000
    if(!wifiOnly&&!parseConnection(connection)){send(res,400,{error:"invalid_connection"});return}
    const view=req.headers["x-setup-view"]||"network";
    if(!["network","custom"].includes(view)){send(res,400,{error:"invalid_view"});return}
-   session.return_view=wifiOnly?view:"overview";session.phase=final?"finalizing":"testing";session.test_id++;session.test_scope=wifiOnly?"wifi":"all";
-   if(!wifiOnly)session.tested_revision=session.revision;
-   session.wifi_tested_revision=session.revision;session.wifi={tested:false,ok:false,saved:false};session.server={tested:false,ok:false,saved:false};session.error="";
    const outcome=session.outcome;let wifiSaved=false,serverSaved=false;
    if(final){
     wifiSaved=!["persistence_failed","wifi_save_failed"].includes(outcome);serverSaved=!["persistence_failed","server_save_failed"].includes(outcome);
     if(wifiSaved){session.profile=candidate;session.saved.wifi=true;session.saved_ssid=candidate.ssid}
     if(serverSaved){session.serverProfile=connection;session.saved.server=true}
+    if(!wifiSaved||!serverSaved){session.saveFailedRevision=session.revision;session.error="persistence_failed";send(res,500,{error:"persistence_failed"});return}
+    delete session.saveFailedRevision;
    }
+   session.return_view=wifiOnly?view:"overview";session.phase=final?"finalizing":"testing";session.test_id++;session.test_scope=wifiOnly?"wifi":"all";
+   if(!wifiOnly)session.tested_revision=session.revision;
+   session.wifi_tested_revision=session.revision;session.wifi={tested:false,ok:false,saved:false};session.server={tested:false,ok:false,saved:false};session.error="";
    session.device={title:"CONNECTING",detail:candidate.ssid,instructions:final?"Testing saved settings.":"Setup Wi-Fi will return soon. Reconnect and continue."};
    const testSession=session,testId=session.test_id;send(res,200,{test_id:session.test_id});
    setTimeout(()=>{
     if(session!==testSession||session.test_id!==testId||!["testing","finalizing"].includes(session.phase))return;
-    const storageFailed=final&&(!wifiSaved||!serverSaved),wifi=!storageFailed&&outcome!=="wifi_failed",server=!wifiOnly&&wifi&&outcome!=="server_failed";
-    session.wifi={tested:!storageFailed,ok:wifi,saved:wifiSaved};session.server={tested:!storageFailed&&!wifiOnly&&wifi,ok:server,saved:serverSaved};
-    session.error=storageFailed?"persistence_failed":!wifi?"wifi_failed":!wifiOnly&&!server?"server_failed":"";
+    const wifi=outcome!=="wifi_failed",server=!wifiOnly&&wifi&&outcome!=="server_failed";
+    session.wifi={tested:true,ok:wifi,saved:wifiSaved};session.server={tested:!wifiOnly&&wifi,ok:server,saved:serverSaved};
+    session.error=!wifi?"wifi_failed":!wifiOnly&&!server?"server_failed":"";
     if(final){
      const success=!session.error;
-     session.device={title:success?"SETUP COMPLETE":"SETUP FAILED",detail:success?"Your display is ready.":storageFailed?"Could not save settings.":!wifi?"Wi-Fi connection failed.":"Server connection failed.",instructions:"1 short press: update. Hold round button for 4 seconds: setup. Device is going to sleep."};
+     session.device={title:success?"SETUP COMPLETE":"SETUP FAILED",detail:success?"Your display is ready.":!wifi?"Wi-Fi connection failed.":"Server connection failed.",instructions:"1 short press: update. Hold round button for 4 seconds: setup. Device is going to sleep."};
      session.phase="sleeping";session.draft={ssid:"",password:"",connection:""};
     }else{session.phase="complete";apWindow();session.device={title:"WI-FI SETUP",detail:session.error||"Connection test passed.",instructions:"Reconnect to the same setup Wi-Fi and continue."}}
    },testDelayMs);return;
@@ -110,7 +112,12 @@ export function createSimulator({port=8090,host="127.0.0.1",bodyDeadlineMs=10000
    const resetSession=session;send(res,200,{reset:true});
    setTimeout(()=>{if(session!==resetSession||session.phase!=="resetting")return;session.phase="sleeping";session.device={title:"SETTINGS RESET",detail:"Saved connections cleared.",instructions:"Hold the round button for 4 seconds to start setup again. Device is going to sleep."}},testDelayMs);return;
   }
-  if(req.url==="/finish"){if(!["0","1"].includes(p.get("discard"))){send(res,400,{error:"invalid_request"});return}if(p.get("discard")==="0"&&Object.values(session.draft).some(Boolean)&&session.tested_revision!==session.revision){send(res,409,{error:"untested_changes"});return}send(res,200,{finished:true});session.phase="finished";session.draft={ssid:"",password:"",connection:""};return}
+  if(req.url==="/finish"){if(!["0","1"].includes(p.get("discard"))){send(res,400,{error:"invalid_request"});return}if(p.get("discard")==="0"&&Object.values(session.draft).some(Boolean)&&session.tested_revision!==session.revision){send(res,409,{error:"untested_changes"});return}send(res,200,{finished:true});session.phase="finished";session.draft={ssid:"",password:"",connection:""};
+   session.device=!session.saved.wifi||!session.saved.server
+    ?{title:"SETUP REQUIRED",detail:"Wi-Fi or server settings are missing.",instructions:"Hold the round button for 4 seconds to start setup."}
+    :["wifi_failed","server_failed"].includes(session.outcome)
+     ?{title:"UPDATE FAILED",detail:"Update failed",instructions:"1 short press: update. Hold the round button for 4 seconds: setup."}
+     :{title:"TIMETABLE",detail:"Departures from saved settings.",instructions:""};return}
  });
  let debounce;const watcher=watch(dir,(_,file)=>{if(!["page.js","style.css","page.mustache","logo.svg","connection.mjs"].includes(file))return;clearTimeout(debounce);debounce=setTimeout(()=>{version++;clients.forEach(c=>c.write(`data: ${version}\n\n`))},100)});
  server.on("close",()=>{watcher.close();clients.forEach(c=>c.end())});return server;

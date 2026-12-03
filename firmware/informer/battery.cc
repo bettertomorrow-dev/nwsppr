@@ -39,7 +39,6 @@ BatteryReading MeasureBattery() {
     if (ok && sum > 0) {
         result.mv = sum / 10;
         const int64_t v = result.mv;
-        // Upstream polynomial, not validated on this battery.
         result.percent = static_cast<int>(std::clamp((-v * v + 9016 * v - 19189000) / 10000, int64_t{0}, int64_t{100}));
     }
 #endif

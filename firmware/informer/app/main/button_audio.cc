@@ -228,11 +228,11 @@ void worker(void *) {
         },
         [&]() {
           stage = "dma_drain";
-          // Four 128-frame DMA buffers take 32 ms at 16 kHz.
+          constexpr int kDmaDrainMs = 40; // Four 128-frame buffers at 16 kHz take 32 ms.
           int64_t left = (deadline - esp_timer_get_time()) / 1000;
-          if (left < 40)
+          if (left < kDmaDrainMs)
             return false;
-          vTaskDelay(pdMS_TO_TICKS(40));
+          vTaskDelay(pdMS_TO_TICKS(kDmaDrainMs));
           return true;
         },
         [&]() {
@@ -262,7 +262,6 @@ void worker(void *) {
           }
           if (bus && device_removed && i2c_del_master_bus(bus) != ESP_OK)
             cleanup_ok = false;
-          // Preserve the supply and pins if a driver still owns a producer.
           if (!cleanup_ok)
             return false;
           for (gpio_num_t pin : {GPIO_NUM_14, GPIO_NUM_15, GPIO_NUM_38,
@@ -305,7 +304,7 @@ void worker(void *) {
   portEXIT_CRITICAL(&lock);
   vTaskDelete(nullptr);
 }
-} // namespace
+}
 bool StartButtonAudio() {
   portENTER_CRITICAL(&lock);
   if (disabled || !done || !quiescent) {
@@ -315,8 +314,6 @@ bool StartButtonAudio() {
   state = ButtonAudioState{};
   done = false;
   portEXIT_CRITICAL(&lock);
-  // Creation may block; publish only under the lock and deliver any cancel
-  // that arrived while no task handle was available.
   TaskHandle_t created = nullptr;
   const bool created_ok =
       xTaskCreate(worker, "button_audio", 4096, nullptr, 5, &created) == pdPASS;
@@ -354,7 +351,6 @@ void ReleaseButtonAudioBatteryGate() {
 }
 bool StopButtonAudio() {
   const int64_t end = esp_timer_get_time() + 500000;
-  // Allow an already recognized cue to finish on an immediate veto path.
   while (esp_timer_get_time() < end - 50000) {
     portENTER_CRITICAL(&lock);
     const bool finished = done;

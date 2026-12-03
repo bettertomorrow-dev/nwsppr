@@ -1,7 +1,5 @@
 #pragma once
 #include "button_audio_state.h"
-// Amplifier settling uses the same cancellation and lifecycle deadline as
-// playback.
 template <typename Now, typename Cancelled, typename Wait>
 bool RunButtonAudioSettle(Now now, Cancelled cancelled, Wait wait) {
   const int64_t end = now() + kButtonAudioSettleUs;
@@ -12,7 +10,6 @@ bool RunButtonAudioSettle(Now now, Cancelled cancelled, Wait wait) {
   }
   return !cancelled();
 }
-// The worker owns every operation; cleanup runs after every partial failure.
 struct ButtonAudioResult {
   bool cue_ok;
   bool cleanup_ok;

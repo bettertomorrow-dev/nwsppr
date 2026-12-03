@@ -1,9 +1,0 @@
-# HSL transport and configuration
-
-`transport.js` exports `fetchSnapshot(config, {battery, signal})`, `searchStops(query)`, and `stopOptions(gtfsId)` as described in `SERVER_CONTRACT.md`. All return promises. Set `HSL_API_KEY` in the environment. Legacy `HSL_API_KEY_FILE` is used when the environment value is absent. Provider requests use the key header, a ten-second deadline and no cache. Errors deliberately omit provider details and credentials. `Provider timeout` distinguishes a deadline from `Provider failure`.
-
-A direction ID is the provider pattern's stringified `directionId`, usually `0` or `1`. Several patterns can share an ID, including across routes; selection and label overrides therefore apply to all matching IDs at that stop. `stopOptions` lists distinct route, ID and headsign combinations. Route names match exactly. Search by name uses the provider's name search; a public stop-code search fetches the stop list and filters for an exact code, returning at most 20 matches.
-
-`new ConfigStore(path)` exposes async `read()` and `save(config, expectedRevision)`. A missing file starts at revision zero with the three agreed defaults. Saves replace a file atomically, reject stale revisions, and serialize writers in one Node process. The parent directory must already exist. This is not a multi-process lock. A failed save does not change the previous file. The store accepts zero to four distinct stop IDs; an empty route list selects no departures.
-
-Run `node --test server/transport.test.js` from the project root. The tests use a temporary key and mocked HTTP, not a real credential. [Digitransit's API documentation](https://digitransit.fi/en/developers/apis/) describes the routing service and [API registration](https://digitransit.fi/en/developers/api-registration) documents the key header. Fields were checked against the live HSL GraphQL schema; live results and schema may change.

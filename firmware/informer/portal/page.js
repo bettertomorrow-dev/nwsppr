@@ -5,6 +5,7 @@
  const same=(a,b)=>names.every(n=>a[n]===b[n]);
  $("current-year").textContent=new Date().getFullYear();
  const notice=t=>{if($("notice").textContent!==t){$("notice").textContent=t;$("notice-alert").hidden=!t}};
+ const saveFailureMessage="Could not save all settings. Your entries are still here. Try saving again.";
  document.querySelectorAll("[data-dismiss]").forEach(button=>button.onclick=()=>$(button.dataset.dismiss).hidden=true);
  async function request(url,data,headers={}){const options=data?{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",...headers},body:new URLSearchParams(data)}:{};options.signal=AbortSignal.timeout(10000);const r=await fetch(url,options);let body=await r.json();if(!r.ok){const e=Error(body.error||"request_failed");e.status=r.status;throw e}return body}
  function close(message){closed=true;document.querySelectorAll("dialog[open]").forEach(d=>d.close());clearInterval(countdownTimer);$("wifi-editor").hidden=true;editorOpen=false;$("wifi-inputs").disabled=true;pending=null;ack={};clearInterval(timer);clearTimeout(window.draftTimer);clearTimeout(scanPollTimer);clearTimeout(scanCooldownTimer);clearTimeout(scanRetryTimer);$("scan").classList.remove("is-scanning");$("fields").disabled=true;$("scan").disabled=$("test").disabled=$("finish").disabled=$("reset-settings").disabled=true;$("device-menu").open=false;names.forEach(n=>$(n).value="");connectionTouched=false;validateConnection();notice(message)}
@@ -12,7 +13,7 @@
  function error(e){
   if(closed)return;
   if(e.status===410){timedOut();return}
-  const message=e.message==="invalid_connection"?"Check the connection string. Paste the complete string from /connect in your bot, including the server address, port and token.":e.message==="invalid_configuration"?"Choose a WiFi network and enter its password, then try saving again.":e.message==="persistence_failed"?"Could not save this connection. Your entries are still here. Try saving again.":e.message==="wifi_test_required"?"Test this connection before saving.":e.status===409?"The draft changed elsewhere. Your edits are still here; reload to see the saved draft.":"Could not complete the request. Your entries are still here. "+(e.message==="body_too_large"||e.message==="field_too_large"?"An entry is too long to sync. Shorten it and try again.":"");
+  const message=e.message==="invalid_connection"?"Check the connection string. Paste the complete string from /connect in your bot, including the server address, port and token.":e.message==="invalid_configuration"?"Choose a WiFi network and enter its password, then try saving again.":e.message==="persistence_failed"?saveFailureMessage:e.message==="wifi_test_required"?"Test this connection before saving.":e.status===409?"The draft changed elsewhere. Your edits are still here; reload to see the saved draft.":"Could not complete the request. Your entries are still here. "+(e.message==="body_too_large"||e.message==="field_too_large"?"An entry is too long to sync. Shorten it and try again.":"");
   notice(message);if(editorOpen)$("wifi-result").textContent=message;
  }
  function validateConnection(force=false){
@@ -44,8 +45,9 @@
   $("wifi-forget").disabled=closed||busy;$("reset-settings").disabled=closed||busy;
   $("wifi-back").disabled=closed||busy;
   $("finish").disabled=closed||busy||scanBusy;
-  const open=[...$("networks").children].some(row=>row.dataset.ssid===$("ssid").value&&row.dataset.security==="open");
-  const wifiReady=session?.saved.wifi&&(!$("ssid").value||$("ssid").value===session.saved_ssid)||$("ssid").value&&($("password").value||open);
+  const ssid=$("ssid").value;
+  const network=[...$("networks").children].find(row=>row.dataset.ssid===ssid);
+  const wifiReady=session?.saved.wifi&&(!ssid||ssid===session.saved_ssid)||ssid&&($("password").value||!network||network.dataset.security==="open");
   $("test").disabled=closed||busy||scanBusy||!hasChanges||!wifiReady||(!session?.saved.server&&!$("connection").value.trim())||!same(values(),ack)||!!pending;
   $("scan").classList.toggle("is-scanning",scanBusy);
   $("scan").setAttribute("aria-busy",String(scanBusy));
@@ -176,7 +178,9 @@
   try{applyWindow(await request("/session/extend",{csrf:session.csrf,generation:String(windowGeneration)}));$("timeout-dialog").close();$("timeout-error").textContent=""}catch(e){$("timeout-error").textContent="Could not extend setup. Reconnect and try again.";if(e.status===410)error(e)}finally{$("session-extend").disabled=false}
  };
  async function status(){
-  if(closed)return;const s=await request("/status");if(closed)return;
+  if(closed||(busy&&pendingOperation==="complete"))return;
+  const s=await request("/status");
+  if(closed||(busy&&pendingOperation==="complete"))return;
   if(s.session_id!==session.id){close("A new setup session started. Reload this page to continue.");return}
   if(s.phase==="expired"){timedOut();return}
   if(s.phase==="finished"){close("Setup finished.");return}
@@ -184,10 +188,13 @@
   const wasBusy=busy;busy=["testing","finalizing","resetting"].includes(s.phase);applyWindow(s);
   if(s.draft_revision===revision)hasChanges=s.has_changes;
   if(s.saved)session.saved=s.saved;session.saved_ssid=s.saved_ssid||"";
+  $("server-saved").textContent=session.saved.server?"A server is saved. Leave this blank to keep it.":"";
+  $("server-saved").hidden=!session.saved.server;
   wifiTest={revision:s.wifi_tested_revision??-1,ok:s.wifi.ok,saved:s.wifi.saved};
   if(wasBusy&&!busy){maskPassword();if($("test-dialog").open)$("test-dialog").close();pendingOperation=null}
   $("fields").disabled=busy;updateScanControls();savedNetwork();renderWifiResult();
   if(busy)notice(s.phase==="resetting"?"Settings cleared. The device will go to sleep.":s.phase==="finalizing"?"Check the device display for the result. It will then go to sleep.":"Rejoin the same setup Wi-Fi when it returns to continue.");
+  else if(s.error==="persistence_failed")notice(saveFailureMessage);
   else if(s.phase==="complete"){
    if(s.test_scope==="wifi"){notice("");$("result").textContent="";}
    else{notice(s.error?"Connection test failed.":"Connection test passed.");$("result").textContent="";}
@@ -206,7 +213,20 @@
  $("test-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)$("test-dialog-cancel").click()});
  $("test-dialog-start").onclick=()=>action(async()=>{
   const operation=pendingOperation;busy=true;updateScanControls();$("fields").disabled=true;$("test-dialog-start").hidden=$("test-dialog-cancel").hidden=true;$("test-dialog-title").textContent=operation==="wifi"?"Testing connection":"Saving setup";
-  try{await request(operation==="wifi"?"/wifi/test":"/complete",{csrf:session.csrf,revision:String(revision)},operation==="wifi"?{"X-Setup-View":editorManual?"custom":"network"}:{});}catch(e){if(e.status){busy=false;$("fields").disabled=false;$("test-dialog").close();pendingOperation=null;updateScanControls();error(e);return}}
+  try{
+   await request(operation==="wifi"?"/wifi/test":"/complete",{csrf:session.csrf,revision:String(revision)},operation==="wifi"?{"X-Setup-View":editorManual?"custom":"network"}:{});
+   if(operation==="complete"){close("Settings saved. Check the device display for the connection test result.");return}
+  }catch(e){
+   if(e.status||operation==="complete"){
+    busy=false;$("fields").disabled=false;$("test-dialog").close();
+    if(e.status)pendingOperation=null;
+    if(e.message==="persistence_failed")await status().catch(()=>{});
+    updateScanControls();
+    if(e.status)error(e);
+    else notice("Could not confirm the save. Check the device display before trying again.");
+    return;
+   }
+  }
   await status().catch(()=>{});
  });
  $("wifi-test").onclick=()=>confirmTest("wifi");
@@ -229,6 +249,6 @@
   await status().catch(()=>{});
  };
  $("test").onclick=()=>confirmTest("complete");
- $("finish").onclick=()=>action(async()=>{try{await request("/finish",{csrf:session.csrf,discard:"0"})}catch(e){if(e.status!==409||!confirm("Discard untested changes and finish setup?"))throw e;await request("/finish",{csrf:session.csrf,discard:"1"})}close("Setup finished.")});
- try{session=await request("/session");const battery=session.battery;$("device-battery").textContent=Number.isFinite(battery?.percent)&&battery.percent>=0&&battery.percent<=100?`Battery level: ${battery.percent}%`:battery?.millivolts>0?`Battery level unavailable (${(battery.millivolts/1000).toFixed(2)} V)`:"Battery level unavailable";$("wifi-saved").textContent=session.saved.wifi?"Wi-Fi is saved.":"";$("wifi-saved").hidden=!session.saved.wifi;$("server-saved").textContent=session.saved.server?"A server is saved. Leave this blank to keep it.":"";$("server-saved").hidden=!session.saved.server;const draft=await read();revision=draft.revision;hasChanges=draft.has_changes;ack=Object.fromEntries(names.map(n=>[n,draft[n]]));names.forEach(n=>$(n).value=ack[n]);if(ack.connection)validateConnection(true);const initial=await status();networkSelection();savedNetwork();if(initial?.test_scope==="wifi"&&$("ssid").value)showEditor({manual:initial.return_view==="custom",restore:true});if(!closed&&!busy)await initialiseScan();countdownTimer=setInterval(countdown,1000);timer=setInterval(()=>status().catch(e=>{if(e.status===410)error(e);else notice("Waiting for the setup network. Rejoin it to continue.")}),1500)}catch(e){error(e)}
+ $("finish").onclick=()=>action(async()=>{try{await request("/finish",{csrf:session.csrf,discard:"0"})}catch(e){if(e.status!==409||!confirm("Discard untested changes and finish setup?"))throw e;await request("/finish",{csrf:session.csrf,discard:"1"})}close("Setup cancelled. Check the device screen.")});
+ try{session=await request("/session");const battery=session.battery;$("device-battery").textContent=Number.isFinite(battery?.percent)&&battery.percent>=0&&battery.percent<=100?`Battery level: ${battery.percent}%`:battery?.millivolts>0?`Battery level unavailable (${(battery.millivolts/1000).toFixed(2)} V)`:"Battery level unavailable";$("wifi-saved").textContent=session.saved.wifi?"Wi-Fi is saved.":"";$("wifi-saved").hidden=!session.saved.wifi;$("server-saved").textContent=session.saved.server?"A server is saved. Leave this blank to keep it.":"";$("server-saved").hidden=!session.saved.server;const draft=await read();revision=draft.revision;hasChanges=draft.has_changes;ack=Object.fromEntries(names.map(n=>[n,draft[n]]));names.forEach(n=>$(n).value=ack[n]);if(ack.connection)validateConnection(true);const initial=await status();networkSelection();savedNetwork();if(initial?.test_scope==="wifi"&&$("ssid").value)showEditor({manual:initial.return_view==="custom",restore:true});if(!closed&&!busy)await initialiseScan();countdownTimer=setInterval(countdown,1000);timer=setInterval(()=>status().catch(e=>{if(e.status===410)error(e);else if(!closed&&pendingOperation!=="complete")notice("Waiting for the setup network. Rejoin it to continue.")}),1500)}catch(e){error(e)}
 })();

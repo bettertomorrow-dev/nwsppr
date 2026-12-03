@@ -1,7 +1,6 @@
 # Setup contract v3
 
-This is the current behavior. It supersedes the older per-network persistence, test-before-save and
-inactivity-based rules in previous plans. USB setup remains deferred.
+See the [setup portal development guide](SETUP_PORTAL.md) for the simulator and browser checks.
 
 ## Product flow
 
@@ -9,6 +8,9 @@ inactivity-based rules in previous plans. USB setup remains deferred.
   also selects setup; storage read errors must not masquerade as missing data.
 - One password-protected setup AP, nonce and session ID are generated per setup
   session. AP restoration after testing keeps these credentials and all drafts.
+  The portrait join screen shows the portal logo, network name, eight-character
+  password and Wi-Fi QR above a yellow setup-address footer. The password
+  alphabet omits commonly confused characters.
 - Selecting a scanned SSID or pressing plus opens the same editor page. Apply
   validates and stages Wi-Fi in the RAM draft, then returns to the main page.
   Test is optional and never stores settings. Only Save changes persists edits.
@@ -19,12 +21,17 @@ inactivity-based rules in previous plans. USB setup remains deferred.
   On confirmation, the display shows CONNECTING and the target SSID, then the
   device tests association/DHCP. Setup AP returns; reconnect and resume the exact
   network/custom editor with the result and retained values. No reboot required.
-- Main Save changes stores the complete candidate, then tests Wi-Fi and the server.
-  It does not restore the AP. Display SETUP COMPLETE or SETUP FAILED with the
+- Main Save changes stores the complete candidate before acknowledging the save
+  and closing the AP. The browser directs the user to the display. The device
+  tests Wi-Fi and the server, then shows SETUP COMPLETE or SETUP FAILED with the
   failing stage, followed by short-press update / four-second-hold setup guidance.
   Finish the panel refresh and let the application return to deep sleep.
-- Cancel setup abandons remaining drafts and exits without the final test; it is
-  explicitly separate from Save changes.
+- Cancel setup discards unsaved edits and requests the timetable with saved
+  settings. If a profile is missing, the device shows SETUP REQUIRED. Timeout
+  and Reset keep their own exit behavior.
+- After releasing the setup-entry hold, hold BOOT for four seconds again to
+  discard unsaved edits and request a timetable using saved settings. See
+  [button behavior](BUTTON_AUDIO.md) for how this interacts with work in progress.
 
 ## AP window and warning
 
@@ -59,10 +66,11 @@ Each Wi-Fi/server credential pair remains one version 1 NVS profile blob. Applyi
 Wi-Fi does not write either profile; it only validates the current RAM draft. Forget writes an
 empty version 2 Wi-Fi profile marker; its loader returns NOT_FOUND without
 falling back to old legacy keys. Malformed markers remain errors. Do not erase
-partitions. Final Save commits Wi-Fi and server profiles before testing. These
-are separate writes, not a cross-profile transaction. Report a persistence
-failure and sleep if either write fails. A failed final connection test does
-not roll back explicitly saved credentials.
+partitions. Final Save commits Wi-Fi and server profiles separately before
+testing. If either write fails, keep the current AP and draft, report the error,
+and refresh the saved-profile flags. One profile may already contain the new
+settings. The user can retry in the same window. A failed final connection
+test keeps the saved credentials.
 
 ## Connection string and input limits
 
@@ -109,12 +117,15 @@ credentials: 400 invalid,403 nonce/origin,408 timeout,409 stale/busy,410 ended,
   Return test_id before teardown. No credential-profile writes or server request.
 - POST `/test`: csrf,revision. Legacy full connection check, now without saving;
   restore AP afterward. The UI uses `/wifi/test` and `/complete` instead.
-- POST `/complete`: csrf,revision. Validate candidate, acknowledge test_id, stop
-  AP, save profiles, test, draw terminal result and return to application sleep.
+- POST `/complete`: csrf,revision. Validate the candidate and save both profiles
+  before acknowledging test_id. If either write fails, return HTTP 500 with
+  persistence_failed and retain the draft and AP. After a successful save, stop
+  the AP, test the connection, draw the terminal result and sleep.
 - POST `/session/extend`: csrf,generation. Reject a stale AP generation. Return
   updated remaining_seconds and ap_generation after adding five minutes.
-- POST `/finish`: csrf,discard=0|1. Close without saving/testing; require discard1
-  if an uncommitted draft remains. UI labels this Cancel setup.
+- POST `/finish`: csrf,discard=0|1. Require discard1 if an untested draft
+  remains. Discard edits and exit through the same guarded timetable update
+  as the setup BOOT long hold. The UI labels this Cancel setup.
 - POST `/scan`: csrf. GET `/scan`: state,error,retry_after,networks containing
   ssid,rssi,security,supported. At most 40 unique SSID/security pairs, strongest
   signal first. Exclude setup AP, hidden/empty and invalid SSIDs. AP+STA async
@@ -151,14 +162,15 @@ The device computes has_changes by resolving the acknowledged draft against save
 profiles, then comparing effective SSID/password/endpoint/token. Equivalent valid
 strings count as unchanged. Incomplete or invalid entered data counts as edited;
 this flag does not authorize a write or claim that validation passed. A missing
-profile counts as a change. Return
+profile or a failed save at the current revision keeps Save changes available. Return
 only this boolean, never stored secrets or password fingerprints. Equivalent
 connection strings compare by endpoint/token, not their raw pasted spelling.
 Status includes draft_revision so an older response cannot authorize newer edits.
 
 The browser enables Save changes for an edited acknowledged draft with filled
 required fields and no active scan/test or uncertain write. First setup needs
-an SSID, password and nonempty connection string; a scanned open SSID needs no password. Existing saved
+an SSID and nonempty connection string. A known secured SSID requires a
+password. Leave it blank for an open network, including one entered manually. Existing saved
 Wi-Fi/server values can be retained with blank fields. Wi-Fi Apply leaves the
 stored baseline unchanged, so edited credentials remain pending until the
 main Save changes action. Restoring the original values disables Save changes again. Cancel setup

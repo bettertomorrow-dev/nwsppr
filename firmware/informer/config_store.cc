@@ -3,7 +3,6 @@
 #include <cstring>
 
 namespace {
-// The stored bytes have no struct padding and use a little-endian version.
 template <size_t A, size_t B>
 esp_err_t validate(const char (&first)[A], const char (&second)[B], bool second_required) {
     if (!memchr(first, 0, A) || !memchr(second, 0, B) || !first[0] || (second_required && !second[0]))

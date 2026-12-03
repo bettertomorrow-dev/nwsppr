@@ -33,6 +33,24 @@ async function waitResult(url){
  for(let i=0;i<200;i++){const result=await(await fetch(url+"/status")).json();if(!["testing","finalizing"].includes(result.phase))return result;await new Promise(r=>setTimeout(r,10))}
  throw Error("Test did not complete");
 }
+test("Cancel setup discards edits and returns using saved settings",async t=>{
+ for(const saved of [true,false])await t.test(saved?"timetable":"setup required",async t=>{
+  const {page,url}=await browserFixture(t,{scanDelayMs:1});
+  if(saved)await fetch(url+"/__control",{method:"POST",body:"saved_settings"});
+  const {csrf}=await(await fetch(url+"/session")).json();
+  const draft=await fetch(url+"/draft",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({csrf,revision:"0",ssid:"Unsaved Wi-Fi",password:"unsaved password",connection:"http://10.0.0.9:8088/?token=unsaved"})});
+  assert.equal(draft.status,200);
+  await page.goto(url);await page.locator("#finish:not([disabled])").waitFor();
+  let prompted=false;page.once("dialog",async dialog=>{prompted=true;await dialog.accept()});
+  await page.locator("#finish").click();
+  await page.getByText("Setup cancelled. Check the device screen.",{exact:true}).waitFor();
+  assert.equal(prompted,true);
+  const device=await(await fetch(url+"/__device")).json();
+  assert.equal(device.title,saved?"TIMETABLE":"SETUP REQUIRED");
+  if(!saved)assert.match(device.instructions,/4 seconds/);
+  assert.equal((await fetch(url+"/session")).status,410);
+ });
+});
 test("AP countdown warns at thirty seconds, extends once, and OK does not extend",async t=>{
  const {page,url}=await browserFixture(t);await page.goto(url);await page.locator("#fields:not([disabled])").waitFor();
  await fetch(url+"/__control",{method:"POST",body:"near_timeout"});await page.locator("#timeout-dialog").waitFor();
@@ -87,7 +105,52 @@ test("Save changes requires complete first setup and effective changes to saved 
  await page.reload();await page.locator("#fields:not([disabled])").waitFor();await page.locator("#scan:not(.is-scanning)").waitFor();await disabled(false);
  await page.locator(".network.selected").click();await page.locator("#wifi-apply").click();await page.locator("#overview").waitFor();await disabled(false);
  await page.locator("#connection").fill("http://10.0.0.2:8088/?token=synthetic");await disabled(false);
- await page.locator("#test").click();await page.locator("#test-dialog-start").click();await page.locator("#notice").getByText(/SETUP COMPLETE/).waitFor();
+ await page.locator("#test").click();await page.locator("#test-dialog-start").click();await page.locator("#notice").getByText(/Settings saved. Check the device display/).waitFor();
+});
+test("final save accepts a manually entered open network and closes after acknowledgement",async t=>{
+ const {page,url}=await browserFixture(t);
+ await page.goto(url);
+ await fillWifi(page,"Unlisted open network");
+ await page.locator("#wifi-apply").click();
+ await page.locator("#connection").fill("http://10.0.0.2:8088/?token=synthetic");
+ let disconnected=false;
+ await page.route("**/status",route=>disconnected?route.abort():route.continue());
+ await page.route("**/complete",async route=>{
+  const response=await route.fetch();
+  assert.equal(response.status(),200);
+  disconnected=true;
+  await route.fulfill({response});
+ });
+ await page.locator("#test").click();
+ await page.locator("#test-dialog-start").click();
+ await page.locator("#notice").getByText(/Settings saved. Check the device display/).waitFor();
+ assert.equal(await page.locator("#test-dialog").isVisible(),false);
+ assert.equal(await page.locator("#connection").inputValue(),"");
+});
+test("a partial save keeps the draft and allows retry in the same setup window",async t=>{
+ const {page,url}=await browserFixture(t);
+ await page.goto(url);
+ await fillWifi(page,"New network","new password");
+ await page.locator("#wifi-apply").click();
+ const connection="http://10.0.0.2:8088/?token=synthetic";
+ await page.locator("#connection").fill(connection);
+ const original=await(await fetch(url+"/session")).json();
+ await fetch(url+"/__control",{method:"POST",body:"server_save_failed"});
+ await page.locator("#test").click();
+ await page.locator("#test-dialog-start").click();
+ await page.locator("#notice").getByText(/Could not save all settings/).waitFor();
+ const current=await(await fetch(url+"/session")).json();
+ assert.equal(current.id,original.id);
+ assert.equal(current.ap_generation,original.ap_generation);
+ assert.deepEqual(current.saved,{wifi:true,server:false});
+ assert.equal(current.saved_ssid,"New network");
+ assert.equal(await page.locator("#connection").inputValue(),connection);
+ assert.equal(await page.locator("#password").inputValue(),"new password");
+ await fetch(url+"/__control",{method:"POST",body:"success"});
+ await page.locator("#test").click();
+ await page.locator("#test-dialog-start").click();
+ await page.locator("#notice").getByText(/Settings saved. Check the device display/).waitFor();
+ assert.deepEqual((await(await fetch(url+"/session")).json()).saved,{wifi:true,server:true});
 });
 test("a filled but invalid connection string enables Save and explains validation without losing edits",async t=>{
  const {page,url}=await browserFixture(t);await page.goto(url);await fillWifi(page,"Home","password");await page.locator("#wifi-apply").click();await page.locator("#overview").waitFor();
@@ -101,7 +164,7 @@ test("a filled but invalid connection string enables Save and explains validatio
  assert.equal(await page.locator("#password").inputValue(),"password");assert.equal(await page.locator("#connection").inputValue(),"http://192.168.100.22/?token=example");
  assert.deepEqual((await(await fetch(url+"/session")).json()).saved,{wifi:false,server:false});assert.equal((await(await fetch(url+"/status")).json()).test_id,0);
  await page.locator("#connection").fill("http://192.168.100.22:8088/?token=example");await page.evaluate(()=>window.setupBeforeReload());await page.locator("#scan:not(.is-scanning)").waitFor();assert.equal(await page.locator("#test").isEnabled(),true);assert.equal(await page.locator("#connection-error").isVisible(),false);assert.equal(await page.locator("#connection").getAttribute("aria-invalid"),"false");
- await page.locator("#test").click();await page.locator("#test-dialog-start").click();await page.locator("#notice").getByText(/SETUP COMPLETE/).waitFor();
+ await page.locator("#test").click();await page.locator("#test-dialog-start").click();await page.locator("#notice").getByText(/Settings saved. Check the device display/).waitFor();
 });
 test("saved-network block stays visible and top alerts can be dismissed",async t=>{
  const {page,url}=await browserFixture(t);await fetch(url+"/__control",{method:"POST",body:"saved_settings"});await page.goto(url);await fillWifi(page,"Home Wi-Fi","secret password");
@@ -145,17 +208,17 @@ test("a test may outlast the old AP window and still restore the same setup sess
  const result=await waitResult(url);assert.equal(result.phase,"complete");assert.equal(result.session_id,session.id);assert.equal(result.ap_generation,session.ap_generation+1);assert.ok(result.remaining_seconds>0);
 });
 test("final save succeeds or reports the failing stage on the simulated display",async t=>{
- for(const outcome of ["success","wifi_failed","server_failed","persistence_failed"]){
+ for(const outcome of ["success","wifi_failed","server_failed"]){
   const server=createSimulator({port:0,testDelayMs:30});await new Promise(r=>server.listen(0,"127.0.0.1",r));
   try{
    const url=`http://127.0.0.1:${server.address().port}`,session=await(await fetch(url+"/session")).json();
    const post=(route,fields)=>fetch(url+route,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({csrf:session.csrf,...fields})});
    await post("/draft",{revision:"0",ssid:"Home",password:"password",connection:"http://10.0.0.2:80/?token=example"});
    await fetch(url+"/__control",{method:"POST",body:outcome});assert.equal((await post("/complete",{revision:"1"})).status,200);
-   const initial=await(await fetch(url+"/session")).json();assert.equal(initial.saved.wifi,outcome!=="persistence_failed");
+   const initial=await(await fetch(url+"/session")).json();assert.deepEqual(initial.saved,{wifi:true,server:true});
    const result=await waitResult(url);assert.equal(result.phase,"sleeping");
    assert.equal(result.device.title,outcome==="success"?"SETUP COMPLETE":"SETUP FAILED");assert.match(result.device.instructions,/1 short press: update/);assert.match(result.device.instructions,/4 seconds/);
-   if(outcome!=="success")assert.ok(result.device.detail.includes(outcome==="wifi_failed"?"Wi-Fi":outcome==="server_failed"?"Server":"save"));
+   if(outcome!=="success")assert.ok(result.device.detail.includes(outcome==="wifi_failed"?"Wi-Fi":"Server"));
   }finally{await new Promise(r=>server.close(r))}
  }
 });
@@ -311,7 +374,8 @@ test("final save persists then tests, reports failure and sleeps",async t=>{
  const {page,url}=await browserFixture(t,{testDelayMs:100});await page.goto(url);await fillWifi(page,"Home","password");await closeEditor(page);
  await page.locator("#connection").fill("http://10.0.0.2:80/?token=x");await fetch(url+"/__control",{method:"POST",body:"server_failed"});
  await page.locator("#test").click();await page.locator("#test-dialog-start").click();
- await page.locator("#notice").getByText(/SETUP FAILED/).waitFor({timeout:6000});
+ await page.locator("#notice").getByText(/Settings saved. Check the device display/).waitFor();
+ assert.equal((await waitResult(url)).phase,"sleeping");
  const display=await(await fetch(url+"/__device")).json();assert.match(display.detail,/Server connection failed/);assert.match(display.instructions,/4 seconds/);
  assert.deepEqual((await(await fetch(url+"/session")).json()).saved,{wifi:true,server:true});
  assert.equal(await page.locator("#password").inputValue(),"");

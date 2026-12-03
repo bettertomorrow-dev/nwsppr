@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
 import { createServer } from './main.js';
 
 async function fixture(extra={}) {
@@ -80,4 +81,37 @@ test('environment device token authenticates frames and supplies connection info
     assert.equal((await f.request('/v1/frame')).status,200);
     assert.equal((await f.request('/v1/frame',false)).status,401);
   } finally { await f.close(); }
+});
+
+test('one frame waits for an active render within its deadline', async t => {
+  const preview=Promise.withResolvers(), release=Promise.withResolvers(), fetched=Promise.withResolvers();
+  const previous=process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN='synthetic';
+  t.after(() => { if(previous===undefined) delete process.env.TELEGRAM_BOT_TOKEN; else process.env.TELEGRAM_BOT_TOKEN=previous; });
+  let calls=0;
+  const f=await fixture({
+    runBot:async({render})=>{preview.resolve(render);await render({});},
+    fetchSnapshot:async()=>{fetched.resolve();return {fetchedAt:123,stops:[]};},
+    render:async(_snapshot,{framePath})=>{
+      if(++calls===1) { await release.promise; return; }
+      await writeFile(framePath,Buffer.alloc(30000));
+    }
+  });
+  try {
+    f.server.startBot();
+    const renderPreview=await preview.promise;
+    const cancel=new AbortController();
+    const cancelled=renderPreview({}, {signal:cancel.signal});
+    cancel.abort();
+    await assert.rejects(cancelled,/timeout/);
+    await assert.rejects(renderPreview({}, {deadline:Date.now()+25}),/timeout/);
+    const frame=f.request('/v1/frame');
+    await fetched.promise;
+    await setImmediate();
+    assert.equal(calls,1);
+    await assert.rejects(renderPreview({}),/busy/);
+    release.resolve();
+    assert.equal((await frame).status,200);
+    assert.equal(calls,2);
+  } finally {release.resolve();await f.close();}
 });

@@ -1,6 +1,5 @@
 #pragma once
 #include <cstdint>
-// Sample at 10 ms; require a stable release before accepting a new hold.
 enum class SetupButtonEvent { None, Press, ShortRelease, Long };
 struct SetupButtonState {
     bool armed=false, pressed=false, fired=false;

@@ -17,14 +17,14 @@ static void state_tests() {
         ButtonAudioState delayed;
         assert(delayed.recognize(cue, 1000000));
         delayed.release_gate();
-        assert(delayed.begin(1149999)); // amp admission is just inside 150 ms
+        assert(delayed.begin(1149999));
         assert(ButtonAudioStartRemainingMs(delayed.recognized_us, 1349000) == 1);
         assert(ButtonAudioStartRemainingMs(delayed.recognized_us, 1350000) == 0);
     }
     ButtonAudioState late_init;
     assert(late_init.recognize(ButtonCue::Short, 2000000));
     late_init.release_gate();
-    assert(!late_init.begin(2150000)); // amp admission expires at 150 ms
+    assert(!late_init.begin(2150000));
 
     ButtonAudioState short_press;
     assert(short_press.recognize(ButtonCue::Short, 1000));
@@ -32,32 +32,32 @@ static void state_tests() {
     assert(!short_press.expired(150999));
     assert(short_press.expired(151000));
     short_press.release_gate();
-    assert(!short_press.begin(151000)); // stale while ADC gate was closed
+    assert(!short_press.begin(151000));
 
     ButtonAudioState gated_long;
     assert(gated_long.recognize(ButtonCue::Long, 4000000));
-    assert(!gated_long.may_start(4000000)); // recognition does not power audio
+    assert(!gated_long.may_start(4000000));
     gated_long.release_gate();
-    assert(gated_long.begin(4050000)); // gate release within the fresh window
-    assert(!gated_long.begin(4050000)); // one start per gesture
-    assert(!gated_long.recognize(ButtonCue::Short, 4050000)); // long release adds no cue
+    assert(gated_long.begin(4050000));
+    assert(!gated_long.begin(4050000));
+    assert(!gated_long.recognize(ButtonCue::Short, 4050000));
 
     ButtonAudioState stale_long;
     assert(stale_long.recognize(ButtonCue::Long, 0));
     stale_long.release_gate();
-    assert(!stale_long.begin(150000)); // long cue cannot play after its start deadline
+    assert(!stale_long.begin(150000));
 
     ButtonAudioState cancelled;
     assert(cancelled.recognize(ButtonCue::Short, 0));
     cancelled.release_gate();
     cancelled.cancel();
-    assert(!cancelled.may_start(1)); // pending cue cannot restart after stop
+    assert(!cancelled.may_start(1));
     assert(!cancelled.recognize(ButtonCue::Long, 1));
-    assert(cancelled.notify_after_create(false)); // stop raced task publication
+    assert(cancelled.notify_after_create(false));
 
     ButtonAudioState enabled;
     assert(!enabled.notify_after_create(false));
-    assert(enabled.notify_after_create(true)); // audio was disabled during creation
+    assert(enabled.notify_after_create(true));
 }
 
 static void proof_settle_tests() {
@@ -116,8 +116,9 @@ static void pcm_tests() {
         assert(ButtonAudioSample(cue, n - 1) == 0);
         assert(ButtonAudioSample(cue, n) == 0);
         assert(audible && peak > 0 && peak < 32768);
+        constexpr uint64_t kExpectedShortCueHash = 8704852020729925201ULL;
         if (cue == ButtonCue::Short)
-            assert(short_hash == 8704852020729925201ULL); // unchanged PCM
+            assert(short_hash == kExpectedShortCueHash);
     }
     assert(measured_peaks[0] == kButtonAudioPeak);
     assert(measured_peaks[1] == kButtonAudioLongPeak);
@@ -163,7 +164,7 @@ static void lifecycle_tests() {
     }
     {
         std::vector<int> calls;
-        bool stopped = true; // pending cue cancelled before worker starts
+        bool stopped = true;
         auto result = RunButtonAudioLifecycle(
             [&] { calls.push_back(1); return true; },
             [&] { calls.push_back(2); return true; },

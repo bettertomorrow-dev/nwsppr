@@ -30,7 +30,7 @@ Give the agent this request:
 
 ```text
 Install nwsppr for my Zectrix NOTE4C and home server.
-Read AGENTS.md, README.md, DEPLOYMENT.md and the firmware application README.
+Read AGENTS.md, README.md, docs/DEPLOYMENT.md and docs/FIRMWARE.md.
 Inspect this host and ask for the server LAN IPv4 address, my Telegram
 @username, and the USB device when needed. Use my own HSL API key and Telegram bot.
 Collect tokens through secure input or let me edit the ignored .env file;
@@ -59,7 +59,7 @@ Have these ready:
 
 The agent can prepare and test the software before the device is connected.
 Keep credentials in the ignored `.env` and flash backups outside the checkout.
-See [deployment](DEPLOYMENT.md) for configuration and maintenance.
+See [deployment](docs/DEPLOYMENT.md) for configuration and maintenance.
 
 ## Use the display
 
@@ -69,8 +69,10 @@ See [deployment](DEPLOYMENT.md) for configuration and maintenance.
 - Select Wi-Fi, then use `/connect` in your bot and paste its connection string
   into the setup page. Treat the string as a secret. Leaving existing settings
   blank retains them. Save changes completes setup and puts the device to sleep.
-- Setup closes after five minutes of inactivity. The e-paper QR can remain
-  visible after the access point stops.
+- Each start or restoration of the setup access point opens a five-minute
+  window. The portal offers a five-minute extension before it expires. Hold BOOT
+  again during setup to discard unsaved changes and update the timetable using
+  saved settings.
 - Use Stops in the bot to add stops and select routes. An empty route selection
   shows no departures. Use Departures or Image to check the result, then press
   BOOT to update the display.
@@ -99,14 +101,14 @@ rtk proxy npm --prefix renderer run setup:dev
 ```
 
 Open `http://127.0.0.1:8090/`. The simulator uses synthetic networks and credentials.
-Its controls page selects scenarios. See [portal sources](firmware/informer/portal/README.md).
+Its controls page selects scenarios. See the [setup portal guide](docs/SETUP_PORTAL.md).
 The same generated page is embedded in firmware; the simulator does not update a device.
 
 ## Hardware status
 
 Timetable display, portrait readability, local network-error recovery, captive
 setup and ten battery-powered manual refreshes were observed on one unit.
-See [hardware evidence](HARDWARE_PROOF.md) for the scope of each observation.
+See [hardware evidence](docs/HARDWARE_PROOF.md) for the scope of each observation.
 Later changes require their own device acceptance.
 
 Battery voltage and percentage remain estimates. Battery warnings stay disabled
@@ -117,7 +119,10 @@ For ROM download, hold RESET, hold BOOT, release RESET, then release BOOT.
 Start the application with physical RESET and BOOT released. Opening a USB serial
 monitor has reset the tested unit into download mode.
 
-See the [firmware application](firmware/informer/app/README.md),
-[renderer](renderer/README.md), [Telegram bot](server/bot-README.md), and
-[frame](FRAME_CONTRACT.md), [server](SERVER_CONTRACT.md) and
-[setup](SETUP_CONTRACT.md) contracts for implementation details.
+## Documentation
+
+- [Deployment](docs/DEPLOYMENT.md) covers installation and maintenance.
+- [Firmware](docs/FIRMWARE.md), [button audio](docs/BUTTON_AUDIO.md) and [hardware evidence](docs/HARDWARE_PROOF.md) cover the device and its diagnostic builds.
+- [Renderer](docs/RENDERER.md), [Telegram bot](docs/TELEGRAM_BOT.md) and [setup portal](docs/SETUP_PORTAL.md) cover development and testing.
+- [Frame contract](docs/FRAME_CONTRACT.md), [server contract](docs/SERVER_CONTRACT.md) and [setup contract](docs/SETUP_CONTRACT.md) define the interfaces.
+- [Original implementation plan](docs/ARCHIVE_IMPLEMENTATION_PLAN.md) records the initial requirements and workflow.

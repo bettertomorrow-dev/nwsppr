@@ -25,6 +25,7 @@
 #include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_random.h"
+#include "setup_password.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -50,6 +51,7 @@ struct Session {
     char saved_ssid[33]{}, return_view[12]="overview";
     char csrf[33]{}, id[33]{};
     unsigned test_id = 0;
+    int64_t failed_save_revision = -1;
     bool saved_wifi = false, saved_server = false;
     SemaphoreHandle_t scan_lock = nullptr;
     std::atomic<int> scan_event{0};
@@ -171,7 +173,6 @@ esp_err_t read_body(httpd_req_t* req, char* body) {
     if(result!=ESP_OK) secure_clear(body,2049);
     return result;
 }
-// The HTTP task owns draft and results. The main task touches them only after httpd_stop joins it.
 bool post(httpd_req_t* req, char* body, FormField* fields, size_t count) {
     if(guard(req)!=ESP_OK) return false;
     if(static_cast<Session*>(req->user_ctx)->exit_requested.load()) { error(req,"409 Conflict","setup_exiting"); return false; }
@@ -187,7 +188,6 @@ bool post(httpd_req_t* req, char* body, FormField* fields, size_t count) {
     if(expired(static_cast<Session*>(req->user_ctx))) { secure_clear(body,2049); error(req,"410 Gone","session_expired"); return false; }
     if(static_cast<Session*>(req->user_ctx)->exit_requested.load()) { secure_clear(body,2049); error(req,"409 Conflict","setup_exiting"); return false; }
     if(std::memchr(body,0,req->content_len)) { secure_clear(body,2049); error(req,"400 Bad Request","invalid_form"); return false; }
-    // Check the nonce independently so missing and invalid nonce receive 403.
     char nonce[33]{}; bool found=false;
     for(const char* p=body; *p;) {
         const char* end=std::strchr(p,'&'); if(!end) end=p+std::strlen(p);
@@ -205,7 +205,6 @@ bool post(httpd_req_t* req, char* body, FormField* fields, size_t count) {
     if(!valid) { error(req,"400 Bad Request","invalid_form"); return false; }
     return true;
 }
-// JSON strings use a worst-case six bytes per input byte.
 void append_string(char*& out,const char* text) {
     *out++='"';
     for(const unsigned char* p=reinterpret_cast<const unsigned char*>(text);*p;++p) {
@@ -215,7 +214,17 @@ void append_string(char*& out,const char* text) {
     }
     *out++='"'; *out=0;
 }
+void read_saved_profiles(Session& session) {
+    WifiProfile wifi{};
+    ServerProfile server{};
+    session.saved_wifi = LoadWifiProfile(wifi) == ESP_OK;
+    session.saved_server = LoadServerProfile(server) == ESP_OK;
+    std::memcpy(session.saved_ssid, wifi.ssid, sizeof session.saved_ssid);
+    secure_clear(&wifi, sizeof wifi);
+    secure_clear(&server, sizeof server);
+}
 bool has_changes(Session* s) {
+    if (s->failed_save_revision == s->draft.revision) return true;
     SetupCandidate c{};std::memcpy(c.ssid,s->draft.draft.ssid,sizeof c.ssid);std::memcpy(c.password,s->draft.draft.password,sizeof c.password);
     bool valid=(!s->draft.draft.connection[0]||parse_connection(s->draft.draft.connection,c))&&resolve_saved(c);
     bool ready=valid?configuration_changed(c):s->draft.draft.ssid[0]||s->draft.draft.password[0]||s->draft.draft.connection[0];
@@ -287,7 +296,7 @@ void service_scan(Session* s) {
     if(s->scanning) {
         int event=s->scan_event.exchange(0);
         if(esp_timer_get_time()-s->scan_started>=15000000 || event==2) {
-            if(event) s->collecting=true; // Completion already ended the radio scan.
+            if(event) s->collecting=true;
             stop_scan(s);
         } else {
             if(event==1 && !s->collecting) {
@@ -371,10 +380,36 @@ esp_err_t begin_test(httpd_req_t* req, bool wifi_only, bool finalize=false) {
     bool valid=wifi_only?resolve_wifi(candidate):resolve_saved(candidate);
     if(!valid) { secure_clear(&candidate,sizeof candidate); return error(req,"400 Bad Request","invalid_configuration"); }
     if(expired(s)) { secure_clear(&candidate,sizeof candidate); return error(req,"410 Gone","session_expired"); }
+    if (finalize) {
+        if (s->exit_requested.load()) {
+            secure_clear(&candidate, sizeof candidate);
+            return error(req, "410 Gone", "session_expired");
+        }
+        WifiProfile wifi{};
+        ServerProfile server{};
+        std::memcpy(wifi.ssid, candidate.ssid, sizeof wifi.ssid);
+        std::memcpy(wifi.password, candidate.password, sizeof wifi.password);
+        std::memcpy(server.endpoint, candidate.endpoint, sizeof server.endpoint);
+        std::memcpy(server.token, candidate.token, sizeof server.token);
+        const bool wifi_saved = SaveWifiProfile(wifi) == ESP_OK;
+        const bool server_saved = SaveServerProfile(server) == ESP_OK;
+        secure_clear(&wifi, sizeof wifi);
+        secure_clear(&server, sizeof server);
+        if (!wifi_saved || !server_saved) {
+            secure_clear(&candidate, sizeof candidate);
+            s->failed_save_revision = revision;
+            s->outcome.error = "persistence_failed";
+            read_saved_profiles(*s);
+            return error(req, "500 Internal Server Error", "persistence_failed");
+        }
+        s->failed_save_revision = -1;
+        s->saved_wifi = s->saved_server = true;
+        std::memcpy(s->saved_ssid, candidate.ssid, sizeof s->saved_ssid);
+    }
     s->candidate=candidate; secure_clear(&candidate,sizeof candidate);
     char out[40]; std::snprintf(out,sizeof out,"{\"test_id\":%u}",s->test_id+1);
     esp_err_t r=json(req,out);
-    if(r==ESP_OK) { if(!wifi_only)s->draft.tested_revision=revision; s->wifi_only=wifi_only; s->finalize=finalize;std::strcpy(s->return_view,wifi_only?view:"overview"); s->wifi_test={static_cast<int64_t>(revision),false,false}; ++s->test_id; s->outcome={};  s->pending.store(true); }
+    if(r==ESP_OK || finalize) { if(!wifi_only)s->draft.tested_revision=revision; s->wifi_only=wifi_only; s->finalize=finalize;std::strcpy(s->return_view,wifi_only?view:"overview"); s->wifi_test={static_cast<int64_t>(revision),false,false}; ++s->test_id; s->outcome={};  s->pending.store(true); }
     else secure_clear(&s->candidate,sizeof s->candidate);
     return r;
 }
@@ -413,8 +448,7 @@ esp_err_t reset_settings(httpd_req_t* req) {
     if(!post(req,body,f,1))return ESP_OK;
     auto*s=static_cast<Session*>(req->user_ctx);if(s->pending.load())return error(req,"409 Conflict","busy");
     const auto result=nvs_flash_init()==ESP_OK?ResetSetupProfiles():ESP_FAIL;
-    WifiProfile w{};ServerProfile v{};s->saved_wifi=LoadWifiProfile(w)==ESP_OK;s->saved_server=LoadServerProfile(v)==ESP_OK;
-    std::memcpy(s->saved_ssid,w.ssid,sizeof s->saved_ssid);secure_clear(&w,sizeof w);secure_clear(&v,sizeof v);
+    read_saved_profiles(*s);
     if(result!=ESP_OK)return error(req,"500 Internal Server Error","reset_failed");
     s->draft.wipe();secure_clear(&s->candidate,sizeof s->candidate);s->reset=true;
     const auto response=json(req,"{\"reset\":true}");s->pending.store(true);return response;
@@ -429,9 +463,9 @@ esp_err_t finish(httpd_req_t* req) {
     if(scanning) return error(req,"409 Conflict","busy");
     if(s->draft.untested() && !std::strcmp(discard,"0")) return error(req,"409 Conflict","untested_changes");
     if(expired(s)) return error(req,"410 Gone","session_expired");
-     esp_err_t r=json(req,"{\"finished\":true}"); s->draft.wipe(); s->finished.store(true); return r;
+     esp_err_t r=json(req,"{\"finished\":true}"); s->draft.wipe(); s->exit_requested.store(true); s->finished.store(true); return r;
 }
-} // namespace
+}
 
 SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, SetupNotice notice,int battery_percent,int battery_mv) {
     if (!probe || !draw) return SetupExit::Fault;
@@ -450,7 +484,7 @@ SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, Set
     bool watcher_started=false;
     SetupExit exit=SetupExit::Sleep;
     session.wifi_probe=wifi_probe;session.battery_percent=battery_percent;session.battery_mv=battery_mv;
-    char ssid[24] = {}, password[17] = {};
+    char ssid[24] = {}, password[informer::kSetupPasswordLength + 1] = {};
     esp_netif_ip_info_t ip = {};
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     wifi_config_t config = {};
@@ -476,17 +510,15 @@ SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, Set
         { .uri = "/finish", .method = HTTP_POST, .handler = finish, .user_ctx = &session },
         { .uri = "/*", .method = HTTP_GET, .handler = redirect, .user_ctx = &session },
     };
-    // Boot entropy source supplies hardware randomness before Wi-Fi starts.
     bootloader_random_enable();
     unsigned char random[4];
     esp_fill_random(random, sizeof(random));
     std::snprintf(ssid, sizeof(ssid), "nwsppr-%02x%02x%02x%02x", random[0], random[1], random[2], random[3]);
-    constexpr char alphabet[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    for (unsigned i = 0; i < sizeof(password) - 1; ) {
+    informer::generate_setup_password(password, [] {
         unsigned char byte;
         esp_fill_random(&byte, 1);
-        if (byte < 248) password[i++] = alphabet[byte % 62];
-    }
+        return byte;
+    });
     unsigned char nonce[16]; esp_fill_random(nonce, sizeof(nonce));
     for (unsigned i = 0; i < sizeof(nonce); ++i) std::snprintf(session.csrf + i * 2, 3, "%02x", nonce[i]);
     esp_fill_random(nonce, sizeof nonce);
@@ -498,13 +530,7 @@ SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, Set
     std::memcpy(session.own_ssid,ssid,sizeof ssid);
     session.scan_lock=xSemaphoreCreateMutex();
     if (!session.scan_lock) goto cleanup;
-    if (nvs_flash_init() == ESP_OK) {
-        WifiProfile wp{}; ServerProfile sp{};
-        session.saved_wifi = LoadWifiProfile(wp) == ESP_OK;
-        if(session.saved_wifi)std::memcpy(session.saved_ssid,wp.ssid,sizeof session.saved_ssid);
-        session.saved_server = LoadServerProfile(sp) == ESP_OK;
-        secure_clear(&wp,sizeof wp); secure_clear(&sp,sizeof sp);
-    }
+    if (nvs_flash_init() == ESP_OK) read_saved_profiles(session);
     if (esp_netif_init() != ESP_OK) goto cleanup;
 restart_ap:
     if (watch.failed.load()) unsafe_setup();
@@ -563,7 +589,6 @@ restart_ap:
         if (watch.failed.load()) unsafe_setup();
         if (session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
         if (session.pending.load()) {
-            // httpd_stop joins the handler before session data or networking is touched.
             if (httpd_stop(server) != ESP_OK) unsafe_setup();
             server = nullptr;
             close(dns_fd); dns_fd = -1;
@@ -579,42 +604,32 @@ restart_ap:
             esp_netif_destroy_default_wifi(ap); ap = nullptr;
             if (esp_event_loop_delete_default() != ESP_OK) unsafe_setup();
             loop = false;
-            // Claim only after HTTP joins; a claimed Save completes its writes.
             if (session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             if(session.reset){
                 if(notice&&!notice("SETTINGS RESET","Saved connections cleared.",true,false))goto cleanup;
                 terminal_drawn=notice!=nullptr;
                 session.finished.store(true);session.pending.store(false);break;
             }
-            bool ws=false,ss=false;
+            if(notice&&!notice("CONNECTING",session.candidate.ssid,false,!session.finalize))goto cleanup;
+            if(watch.failed.load()) unsafe_setup();
+            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
+            const auto r=session.wifi_only?session.wifi_probe(session.candidate):probe(session.candidate);
+            if(watch.failed.load()) unsafe_setup();
+            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
             if(session.finalize){
-                WifiProfile wp{};ServerProfile sp{};
-                std::memcpy(wp.ssid,session.candidate.ssid,sizeof wp.ssid);std::memcpy(wp.password,session.candidate.password,sizeof wp.password);
-                std::memcpy(sp.endpoint,session.candidate.endpoint,sizeof sp.endpoint);std::memcpy(sp.token,session.candidate.token,sizeof sp.token);
-                const bool nvs_ok=nvs_flash_init()==ESP_OK;ws=nvs_ok&&SaveWifiProfile(wp)==ESP_OK;ss=nvs_ok&&SaveServerProfile(sp)==ESP_OK;
-                secure_clear(&wp,sizeof wp);secure_clear(&sp,sizeof sp);
-            }
-            if(watch.failed.load()) unsafe_setup();
-            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
-            if((!session.finalize||(ws&&ss))&&notice&&!notice("CONNECTING",session.candidate.ssid,false,!session.finalize))goto cleanup;
-            if(watch.failed.load()) unsafe_setup();
-            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
-            SetupProbeResult r={false,false,"Could not save settings."};
-            if(!session.finalize||(ws&&ss))r=session.wifi_only?session.wifi_probe(session.candidate):probe(session.candidate);
-            if(watch.failed.load()) unsafe_setup();
-            if(session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
-            session.outcome.record(r.wifi_ok,r.server_ok,ws,ss);
-            if(session.wifi_only)session.outcome.record_wifi(r.wifi_ok);
-            else if(!session.finalize)session.outcome.error=!r.wifi_ok?"wifi_failed":!r.server_ok?"server_failed":"";
-            session.wifi_test.ok=r.wifi_ok;session.wifi_test.saved=ws;
-            if(session.finalize){
-                const bool success=ws&&ss&&r.wifi_ok&&r.server_ok;
-                const char* detail=!ws||!ss?"Could not save settings.":!r.wifi_ok?"Wi-Fi connection failed.":!r.server_ok?"Server connection failed.":"Your display is ready.";
+                const bool success=r.wifi_ok&&r.server_ok;
+                const char* detail=!r.wifi_ok?"Wi-Fi connection failed.":!r.server_ok?"Server connection failed.":"Your display is ready.";
                 secure_clear(&session.candidate,sizeof session.candidate);
                 if(notice&&!notice(success?"SETUP COMPLETE":"SETUP FAILED",detail,true,false))goto cleanup;
                 terminal_drawn=notice!=nullptr;
                 session.finished.store(true);session.pending.store(false);break;
             }
+            if(session.wifi_only)session.outcome.record_wifi(r.wifi_ok);
+            else {
+                session.outcome.record(r.wifi_ok,r.server_ok,false,false);
+                session.outcome.error=!r.wifi_ok?"wifi_failed":!r.server_ok?"server_failed":"";
+            }
+            session.wifi_test.ok=r.wifi_ok;
             secure_clear(&session.candidate,sizeof session.candidate);
             session.result=r.wifi_ok?(session.wifi_only?"Wi-Fi connected.":r.server_ok?"Connection test passed.":"Server test failed."):"Wi-Fi test failed.";
             session.pending.store(false);

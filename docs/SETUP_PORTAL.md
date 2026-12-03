@@ -1,6 +1,6 @@
 # Setup portal
 
-The offline page uses `page.mustache`, `style.css`, `page.js` and the supplied `logo.svg`. `build.mjs` combines them with the renderer's pinned Mustache dependency and enforces the 64 KiB uncompressed limit. Install renderer dependencies first, then run from the repository root:
+The [portal sources](../firmware/informer/portal) contain `page.mustache`, `style.css`, `page.js` and `logo.svg`. The [setup contract](SETUP_CONTRACT.md) defines the product behavior and protocol. `build.mjs` combines them with the renderer's pinned Mustache dependency and enforces the 64 KiB uncompressed limit. Install renderer dependencies first, then run from the repository root:
 
 ```sh
 rtk proxy npm ci --prefix renderer
@@ -41,8 +41,10 @@ for the saved SSID. Test opens a confirmation dialog explaining that setup Wi-Fi
 will disappear, then return. Rejoin and continue on the same editor with results
 and retained values. A saved SSID can reuse its password without exposing it.
 
-The main Save changes action stores settings, tests Wi-Fi/server, displays success
-or the failing stage on the device, then sleeps. Short press updates; hold the
+The main Save changes action stores settings before closing setup Wi-Fi. The
+browser confirms the save and directs the user to the device display for the
+connection test result. If storage fails, setup stays open with the draft so the
+user can retry. Short press updates. Hold the
 round button for four seconds to enter setup again. No device flashing is part
 of simulator development.
 
@@ -51,21 +53,19 @@ remaining a dialog offers Add 5 minutes or OK. Ordinary editing/polling does not
 renew time. Use near_timeout or restart_ap in scenario controls to test this.
 The controls page shows a simulated device-display preview through /__device.
 
-The header shows the logo and device menu. The muted footer link opens Better Tomorrow in
-another browsing context, with a year refreshed from the browser clock.
-
 Wi-Fi test results appear only on the network editor. Timeout hides the form
 and shows restart instructions; the five-minute AP-window policy is unchanged.
 
-The footer contains only the Better Tomorrow link. A saved network has a
+A saved network has a
 persistent alert below Apply/Test with a Forget network action. Top notices have
 a dismiss button; repeated polling does not re-show the same dismissed message.
 
 Save changes is enabled only for complete settings that differ from the stored
 profiles. Saved passwords/tokens stay private; the backend reports only a
 revision-bound changes boolean. First setup requires Wi-Fi details and a nonempty
-connection string, validated on save. Scanned open networks do not require a password. Cancel setup
-stays available without edits.
+connection string, validated on save. Open networks do not require a password,
+including those entered manually. Cancel setup
+stays available without edits and returns to the timetable using saved settings.
 
 The header ellipsis opens battery information and Reset to initial settings.
 Reset confirms before clearing saved Wi-Fi/server profiles and drafts, then

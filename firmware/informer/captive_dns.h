@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstring>
 
-// Returns response length, or zero for unsupported/malformed queries.
 inline size_t captive_dns_reply(uint8_t* p, size_t n, size_t capacity) {
     if (n < 17 || n > 512 || capacity < n || (p[2] & 0xfe) || p[3] ||
         p[4] || p[5] != 1 || p[6] || p[7] || p[8] || p[9] || p[10] || p[11] > 1) return 0;
@@ -17,8 +16,8 @@ inline size_t captive_dns_reply(uint8_t* p, size_t n, size_t capacity) {
     ++pos;
     size_t question_end = pos + 4;
     if (p[11]) {
-        // Accept a well-formed EDNS OPT record, but do not echo its options.
-        if (n - question_end < 11 || p[question_end] || p[question_end+1] || p[question_end+2] != 41) return 0;
+        constexpr uint8_t kEdnsOptRecordType = 41;
+        if (n - question_end < 11 || p[question_end] || p[question_end+1] || p[question_end+2] != kEdnsOptRecordType) return 0;
         size_t options = (static_cast<size_t>(p[question_end+9]) << 8) | p[question_end+10];
         if (n - question_end != 11 + options) return 0;
     } else if (n != question_end) return 0;

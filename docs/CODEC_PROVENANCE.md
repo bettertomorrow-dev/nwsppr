@@ -1,6 +1,6 @@
 # esp_codec_dev files
 
-Files from Espressif esp_codec_dev 1.5.4, Apache-2.0; see LICENSE. Only `audio_codec_if.h` has a trailing-whitespace cleanup; other files are unmodified. The pinned LazyYoun checkout contained this managed component. Paths below are relative to the component root; hashes are SHA-256. This does not assert the checkout commit is a registry package revision.
+Files from Espressif esp_codec_dev 1.5.4, covered by the [Apache-2.0 license](../firmware/informer/vendor/esp_codec_dev/LICENSE). Only `audio_codec_if.h` has a trailing-whitespace cleanup; other files are unmodified. The pinned LazyYoun checkout contained this managed component. Paths below are relative to the component root; hashes are SHA-256. This does not assert the checkout commit is a registry package revision.
 
 - `device/es8311/es8311.c`: `f1634906d62262555f4575243e8c2ffa4fa0e1e3a977e640a51d8235d3cba1f0`
 - `device/es8311/es8311_reg.h`: `a65d5cdc26413ad4cba4250f64ad92e4ab9f37e9c8829a3eb17a57711cdb87ed`

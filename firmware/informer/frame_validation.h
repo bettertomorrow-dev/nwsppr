@@ -24,12 +24,9 @@ struct FrameMetadata {
     const char* format;
     const char* sha256;
     const char* snapshot_time;
-    // nullptr means the Content-Encoding header was absent.
     const char* content_encoding;
 };
 
-// The caller owns a kFrameSize buffer and must not display it until finish()
-// returns ok. Feed every received byte, including any beyond Content-Length.
 class FrameValidator {
 public:
     explicit FrameValidator(uint8_t* buffer);
