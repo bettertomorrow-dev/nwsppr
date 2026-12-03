@@ -113,7 +113,12 @@ FetchError request_frame(const sockaddr_in& address, const char* host, const cha
         int n = ready(fd, false, deadline); if (n <= 0) { if (!n) result = FetchError::http_timeout; goto done; }
         uint8_t data[1024]; int got = recv(fd, data, sizeof data, 0);
         if (got < 0) { if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue; goto done; }
-        if (!got) { result = begun && validator.finish() == FrameError::ok ? FetchError::ok : FetchError::invalid_response; if (result == FetchError::ok) epoch = validator.snapshot_time(); goto done; }
+        if (!got) {
+            if (!used) goto done;
+            result = begun && validator.finish() == FrameError::ok ? FetchError::ok : FetchError::invalid_response;
+            if (result == FetchError::ok) epoch = validator.snapshot_time();
+            goto done;
+        }
         size_t pos = 0;
         if (!begun) {
             while (pos < static_cast<size_t>(got) && !begun) {
