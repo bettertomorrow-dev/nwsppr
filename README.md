@@ -1,4 +1,4 @@
-# nwsppr
+![NWSPPR, smart e-ink fridge magnet firmware in progress. A NOTE4C displays Helsinki departures. Send feature requests via Issues.](docs/assets/nwsppr-header.png)
 
 A Helsinki public transport departures display for the four-color Zectrix NOTE4C.
 The device fetches a timetable from your home server when you press BOOT, refreshes
