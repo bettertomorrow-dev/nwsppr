@@ -113,13 +113,13 @@ template into `.env` in the repository root and restrict access:
 install -m 600 .env.example .env
 ```
 
-Use secure input for secrets or have the operator edit `.env` locally. Generate
-`DEVICE_TOKEN` privately with `openssl rand -hex 32`. Put your Digitransit/HSL
-Routing API key in `HSL_API_KEY` and your BotFather token in
-`TELEGRAM_BOT_TOKEN`. Set `TELEGRAM_OWNER` to your own Telegram `@username`. Set
-`LAN_IP` to the server's reachable LAN IPv4 address. `NWSPPR_UID` and
-`NWSPPR_GID` default to 1000 and control the container user and data-volume
-ownership.
+Fill in every blank value before starting Compose. Use secure input for secrets
+or have the operator edit `.env` locally. Generate `DEVICE_TOKEN` privately with
+`openssl rand -hex 32`. Put your Digitransit/HSL Routing API key in
+`HSL_API_KEY` and your BotFather token in `TELEGRAM_BOT_TOKEN`. Set
+`TELEGRAM_OWNER` to your own Telegram `@username`. Set `LAN_IP` to the server's
+reachable LAN IPv4 address. `NWSPPR_UID` and `NWSPPR_GID` default to 1000 and
+control the container user and data-volume ownership.
 
 These are plaintext values. `.env` and `.env.*` are excluded from Git and the
 Docker build context, except the credential-free `.env.example`. Docker passes
