@@ -14,8 +14,8 @@ test('countdown floors seconds and treats three minutes as red, six as yellow', 
   assert.equal(departureBadge(999,1000),null);
   assert.equal(departureBadge(undefined,1000),null);
   assert.deepEqual(departureBadge(4600,1000),{text:'60m',color:''});
-  assert.equal(departureBadge(4601,1000),null);
-  assert.equal(departureBadge(8200,1000),null);
+  assert.deepEqual(departureBadge(4601,1000),{text:'1h',color:''});
+  assert.deepEqual(departureBadge(8200,1000),{text:'1h',color:''});
 });
 
 test('real table shares column boundaries and fits four stops, long labels and footer', async () => {

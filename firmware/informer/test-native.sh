@@ -6,6 +6,8 @@ trap 'rtk proxy rm -rf "$task_test_dir"' EXIT
 cd "$test_root"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror frame_validation.cc frame_validation_test.cc -lcrypto -o "$task_test_dir/frame"
 rtk proxy "$task_test_dir/frame"
+rtk proxy c++ -std=c++17 -Wall -Wextra -Werror network_retry_test.cc -o "$task_test_dir/network-retry"
+rtk proxy "$task_test_dir/network-retry"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror panel_sequence.cc panel_sequence_test.cc -o "$task_test_dir/panel"
 rtk proxy "$task_test_dir/panel"
 rtk proxy c++ -std=c++17 -Wall -Wextra -Werror -I app/main app/main/button_audio_test.cc -o "$task_test_dir/button-audio"

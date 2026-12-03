@@ -2,6 +2,7 @@
 #include "app/main/button_audio.h"
 #include "config_store.h"
 #include "frame_validation.h"
+#include "network_retry.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -25,11 +26,22 @@
 
 namespace {
 constexpr EventBits_t kIp = 1, kFail = 2;
+constexpr int64_t kNetworkStageUs = 30LL * 1000000;
+TickType_t ticks_until(int64_t remaining_us) {
+    const auto ticks = pdMS_TO_TICKS((remaining_us + 999) / 1000);
+    return ticks > 0 ? ticks : 1;
+}
 [[noreturn]] void unsafe_network() { DisableButtonAudio(); ESP_LOGE("network", "Network shutdown failed; staying awake"); for (;;) vTaskDelay(pdMS_TO_TICKS(1000)); }
 void wifi_event(void* arg, esp_event_base_t base, int32_t id, void*) {
     auto group = static_cast<EventGroupHandle_t>(arg);
-    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) xEventGroupSetBits(group, kIp);
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) xEventGroupSetBits(group, kFail);
+    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        xEventGroupClearBits(group, kFail);
+        xEventGroupSetBits(group, kIp);
+    }
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        xEventGroupClearBits(group, kIp);
+        xEventGroupSetBits(group, kFail);
+    }
 }
 int ready(int fd, bool write, int64_t deadline) {
     for (;;) {
@@ -77,12 +89,11 @@ bool headers(char* text, FrameValidator& validator) {
     return validator.begin(m) == FrameError::ok;
 }
 FetchError request_frame(const sockaddr_in& address, const char* host, const char* token,
-                         uint8_t* buffer, int mv, int percent, uint64_t& epoch) {
+                         uint8_t* buffer, int mv, int percent, uint64_t& epoch, int64_t deadline) {
     int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) return FetchError::http;
     if (fd >= FD_SETSIZE) { close(fd); return FetchError::http; }
     FetchError result = FetchError::http;
-    int64_t deadline = esp_timer_get_time() + 30000000;
     char request[768], path[100] = "/v1/frame";
     if (mv >= 2500 && mv <= 5000) snprintf(path + strlen(path), sizeof path - strlen(path), "?battery_mv=%d", mv);
     if (percent >= 0 && percent <= 100) snprintf(path + strlen(path), sizeof path - strlen(path), "%cbattery_percent=%d", strchr(path, '?') ? '&' : '?', percent);
@@ -102,7 +113,12 @@ FetchError request_frame(const sockaddr_in& address, const char* host, const cha
         int n = ready(fd, false, deadline); if (n <= 0) { if (!n) result = FetchError::http_timeout; goto done; }
         uint8_t data[1024]; int got = recv(fd, data, sizeof data, 0);
         if (got < 0) { if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue; goto done; }
-        if (!got) { result = begun && validator.finish() == FrameError::ok ? FetchError::ok : FetchError::invalid_response; if (result == FetchError::ok) epoch = validator.snapshot_time(); goto done; }
+        if (!got) {
+            if (!used) goto done;
+            result = begun && validator.finish() == FrameError::ok ? FetchError::ok : FetchError::invalid_response;
+            if (result == FetchError::ok) epoch = validator.snapshot_time();
+            goto done;
+        }
         size_t pos = 0;
         if (!begun) {
             while (pos < static_cast<size_t>(got) && !begun) {
@@ -165,11 +181,30 @@ static FetchError connect_candidate(const char* ssid, const char* password, cons
       if (esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK || esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK ||
           esp_wifi_set_config(WIFI_IF_STA, &cfg) != ESP_OK || esp_wifi_start() != ESP_OK) goto cleanup; }
     started = true;
-    if (esp_wifi_connect() != ESP_OK) goto cleanup;
-    { EventBits_t bits = xEventGroupWaitBits(group, kIp | kFail, pdFALSE, pdFALSE, pdMS_TO_TICKS(30000));
-      if (!(bits & kIp) || (bits & kFail)) { result = bits ? FetchError::wifi : FetchError::wifi_timeout; goto cleanup; } }
-    wifi_ok = true;
-    result = wifi_only ? FetchError::ok : request_frame(address, host, token, buffer, mv, percent, snapshotEpoch);
+    {
+        const auto pause = [](int64_t us) { vTaskDelay(ticks_until(us)); };
+        const auto await_ip = [&](int64_t deadline) {
+            if (xEventGroupGetBits(group) & kIp) return FetchError::ok;
+            xEventGroupClearBits(group, kFail);
+            if (esp_wifi_connect() != ESP_OK) return FetchError::wifi;
+            const auto left = deadline - esp_timer_get_time();
+            if (left <= 0) return FetchError::wifi_timeout;
+            const auto bits = xEventGroupWaitBits(group, kIp | kFail, pdFALSE, pdFALSE, ticks_until(left));
+            if (bits & kFail) return FetchError::wifi;
+            return (bits & kIp) ? FetchError::ok : FetchError::wifi_timeout;
+        };
+        result = informer::retry_network_until(esp_timer_get_time() + kNetworkStageUs,
+            FetchError::wifi_timeout, await_ip, esp_timer_get_time, pause);
+        if (result != FetchError::ok) goto cleanup;
+        wifi_ok = true;
+        if (!wifi_only) {
+            result = informer::retry_network_until(esp_timer_get_time() + kNetworkStageUs, FetchError::http_timeout,
+                [&](int64_t deadline) {
+                    if (await_ip(deadline) != FetchError::ok) return FetchError::http;
+                    return request_frame(address, host, token, buffer, mv, percent, snapshotEpoch, deadline);
+                }, esp_timer_get_time, pause);
+        }
+    }
 cleanup:
     if (started) { esp_wifi_disconnect(); if (esp_wifi_stop() != ESP_OK) unsafe_network(); }
     if (wh && esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wh) != ESP_OK) unsafe_network();
