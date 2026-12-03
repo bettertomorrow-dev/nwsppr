@@ -25,6 +25,9 @@ Implemented contract for firmware and the shared server. Clockwise portrait rota
   provider failure, 504 for provider timeout, 503 for unavailable configuration.
   Errors never contain credentials or upstream request URLs with tokens.
 - Wi-Fi association/DHCP and HTTP fetch each have a separate 30-second limit.
+  Transient link and socket failures can retry within those limits. The HTTP
+  budget includes any Wi-Fi reconnection after the initial association. A
+  non-200 or invalid frame response ends the fetch.
   Provider fetch has a 10-second limit. Panel operations share one absolute
   120-second deadline. A panel timeout inhibits further panel commands.
 - The server runs one render at a time and allows one request to wait within

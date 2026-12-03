@@ -13,7 +13,7 @@ The demo fixture uses synthetic departures for the verified stop names Kaapelite
 
 Optional `signal` and absolute Unix-millisecond `deadline` cancel rendering; the default deadline is 30 seconds. Cancellation waits for browser cleanup before returning.
 
-The table markup and CSS are in `template.html` using Mustache; `template.js` prepares its data; the supplied header icons are in `icons/`. All departure rows share one colgroup. Departure columns have 8px left padding between adjacent cells. Time, route and minute columns size automatically to their widest visible content; the direction column takes the remaining width. Table layout is auto, with intrinsic width constrained on long headings and directions so they truncate instead of stretching the 290px table. Time, route and direction align right; countdown, stop name and notes align left. Digits use Inter with `font-variant-numeric: tabular-nums` for equal-width numerals. One to three stops show three rows each; four stops show two each, with dashes for missing departures. A manual displayLabel takes precedence over the common nextStop, then code is the fallback. Long names, labels and directions use ellipsis. The header uses Helsinki time/date, with time on the left and battery on the right. Countdown is floored against fetchedAt; zero is NOW. NOW through 3m is red, 4–6m yellow, 7–60m has no background. Departures more than one hour away have no countdown label. No countdown is invented if timestamps are absent.
+The table markup and CSS are in `template.html` using Mustache; `template.js` prepares its data; the supplied header icons are in `icons/`. All departure rows share one colgroup. Departure columns have 8px left padding between adjacent cells. Time, route and minute columns size automatically to their widest visible content; the direction column takes the remaining width. Table layout is auto, with intrinsic width constrained on long headings and directions so they truncate instead of stretching the 290px table. Time, route and direction align right; countdown, stop name and notes align left. Digits use Inter with `font-variant-numeric: tabular-nums` for equal-width numerals. One to three stops show three rows each; four stops show two each, with dashes for missing departures. A manual displayLabel takes precedence over the common nextStop, then code is the fallback. Long names, labels and directions use ellipsis. The header uses Helsinki time/date, with time on the left and battery on the right. Countdown is floored against fetchedAt; zero is NOW. NOW through 3m is red, 4–6m yellow, 7–60m has no background. Departures more than one hour away show a neutral `1h` badge. The row still shows the scheduled time. No countdown is invented if timestamps are absent.
 
 Battery segment states, from full to empty:
 
@@ -43,7 +43,17 @@ Edit `template.html` to change layout, styles and visible labels. Mustache uses 
 
 Only trusted local SVG and font assets use triple braces. Keep all provider/user text in ordinary double-brace tags so it remains escaped. The pinned `mustache` dependency has no runtime dependencies and needs no build step.
 
-Generate preview files after editing:
+To inspect the device screens, run the gallery from the repository root.
+
+```sh
+rtk proxy npm --prefix renderer run render:screens
+```
+
+Open `build/screen-gallery/index.html`. The catalog compiles the firmware's
+local screen drawing functions on the host. Timetable images use the server
+renderer. The gallery and exported PNGs use synthetic data.
+
+Generate timetable preview files after editing:
 
 ```sh
 rtk proxy npm --prefix renderer run render:demo

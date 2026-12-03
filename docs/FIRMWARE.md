@@ -31,8 +31,10 @@ writing them. When a profile is absent it can fall back to the legacy
 Explicit deletion markers suppress fallback and storage errors are distinct from
 missing settings. An open network uses an empty password.
 
-`fetch_frame` owns the default event loop and Wi-Fi for one association/DHCP
-attempt and one HTTP fetch. Each has a separate 30-second deadline. HTTPS, DNS
+`fetch_frame` owns the default event loop and Wi-Fi. Association/DHCP has
+30 seconds. The HTTP stage gets another 30 seconds, including any Wi-Fi
+reconnection. Transient link and socket failures can retry within the
+current stage deadline. Invalid responses end the fetch. HTTPS, DNS
 names, redirects and compressed responses are unsupported. The URL must specify
 a numeric IPv4 address, an explicit port and the `/v1/frame` path. The server
 closes the connection after its response. Headers are limited to 4,096 bytes.

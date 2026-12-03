@@ -66,4 +66,4 @@ Bot previews do not contact the device. Compose passes secrets from the ignored 
 There are no secret values in tracked configuration or logs; legacy file inputs
 remain supported.
 
-The stop header prefers displayLabel, then a common next stop across the visible departures, then the public stop code. The next stop is read from the ordered provider pattern; ambiguous or terminal patterns have no nextStop. Four-stop images show two departures per stop, otherwise three. Countdown badges use floor((departureAt-fetchedAt)/60), NOW at zero, red through 3m, yellow 4–6m. They remain fixed until the next image.
+The stop header prefers displayLabel, then a common next stop across the visible departures, then the public stop code. The next stop is read from the ordered provider pattern; ambiguous or terminal patterns have no nextStop. Four-stop images show two departures per stop, otherwise three. Countdown badges use floor((departureAt-fetchedAt)/60), NOW at zero, red through 3m, yellow 4–6m, and neutral `1h` for departures more than an hour away. They remain fixed until the next image.

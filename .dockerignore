@@ -5,6 +5,7 @@
 !**/.env.example
 **/data
 **/*.log
+/build/
 renderer/demo-preview.*
 renderer/demo-frame.bin
 renderer/four-stops-preview.*

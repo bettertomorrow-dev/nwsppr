@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "render:demo": "node cli.js",
+    "render:screens": "node screen-gallery.mjs",
     "test": "node --test",
     "render:watch": "node watch.js",
     "setup:dev": "node ../firmware/informer/portal/simulator.mjs",
