@@ -1,0 +1,12 @@
+{
+  "name": "nwsppr-docs",
+  "private": true,
+  "scripts": {
+    "docs:format": "prettier --ignore-path .gitignore --write \"**/*.md\"",
+    "docs:lint": "markdownlint-cli2 && prettier --ignore-path .gitignore --check \"**/*.md\""
+  },
+  "devDependencies": {
+    "markdownlint-cli2": "0.24.2",
+    "prettier": "3.10.2"
+  }
+}
