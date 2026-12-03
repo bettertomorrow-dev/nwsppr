@@ -49,12 +49,14 @@ command after building.
 
 Connect the device to the Linux host running Docker. Your user needs read and
 write access to its serial device. Enter ROM download by holding RESET, holding
-BOOT, releasing RESET, then releasing BOOT. Use the actual serial path below.
-Each invocation passes only that device to a temporary esptool container and
-keeps backup files in a private host directory outside the checkout.
+BOOT, releasing RESET, then releasing BOOT. Use the device's stable
+`/dev/serial/by-id/` path when available. It keeps pointing to the same device
+if Linux assigns a different `ttyACM` number. Each invocation passes only that
+device to a temporary esptool container and keeps backup files outside the
+checkout.
 
 ```sh
-port=/dev/ttyACM0
+port=/dev/serial/by-id/REPLACE_WITH_NOTE4C_ID
 backup=$(rtk proxy mktemp -d "$HOME/nwsppr-flash.XXXXXXXX")
 build="${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/informer-build"
 device() {
@@ -65,7 +67,10 @@ device flash-id
 
 Confirm the device reports ESP32-S3 and 16 MB flash. Save a full backup, verify
 it against the device, and compare the partition table against the one generated
-by the build. Stop if any command fails or the tables differ.
+by the build. Stop if any command fails or the tables differ. If the device is
+reconnected or only has a numbered serial path, verify its identity before the
+write. If you cannot match it to the device you backed up, repeat the backup and
+approval steps.
 
 ```sh
 device read-flash 0x0 0x1000000 /backup/full-flash.bin &&
@@ -75,12 +80,14 @@ device read-flash 0x0 0x1000000 /backup/full-flash.bin &&
   rtk proxy sha256sum "$backup/informer.bin"
 ```
 
-The comparison uses the 3,072-byte partition table at `0x8000`. Verify that the
-device boots from OTA slot 0. Show the operator the staged application's SHA-256
-and the proposed application-only write at `0x20000`, then get their explicit
-approval. Pause if the slot differs. A factory device with a different layout
-needs its own migration plan. Keep the bootloader, partition table, NVS and
-photo storage intact by writing only the application.
+The comparison uses the 3,072-byte partition table at `0x8000`. Confirm OTA slot
+0 from the verified backup's `otadata` or from a boot log showing
+`Loaded app from partition at offset 0x20000`. Collect any boot log before
+entering download mode for the backup. Show the operator the staged
+application's SHA-256 and the proposed write at `0x20000`, then get their
+explicit approval. Pause if the slot differs. A factory device with a different
+layout needs its own migration plan. Keep the bootloader, partition table, NVS
+and photo storage intact by writing only the application.
 
 ```sh
 device write-flash 0x20000 /backup/informer.bin &&
