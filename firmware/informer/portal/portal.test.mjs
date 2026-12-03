@@ -127,6 +127,21 @@ test("final save accepts a manually entered open network and closes after acknow
  assert.equal(await page.locator("#test-dialog").isVisible(),false);
  assert.equal(await page.locator("#connection").inputValue(),"");
 });
+test("Save changes stays enabled for an open network that shares a name with a stronger secured network",async t=>{
+ const {page,url}=await browserFixture(t);
+ await page.route("**/scan",async route=>{
+  if(route.request().method()!=="GET")return route.continue();
+  const response=await route.fetch(),scan=await response.json();
+  if(scan.state==="done")scan.networks.push({ssid:"Home Wi-Fi",rssi:-65,security:"open",supported:true});
+  await route.fulfill({response,json:scan});
+ });
+ await page.goto(url);
+ await page.getByRole("button",{name:/^Home Wi-Fi, open/}).click();
+ await page.locator("#wifi-apply").click();
+ await page.locator("#connection").fill("http://10.0.0.2:8088/?token=synthetic");
+ await page.evaluate(()=>window.setupBeforeReload());
+ assert.equal(await page.locator("#test").isEnabled(),true);
+});
 test("a partial save keeps the draft and allows retry in the same setup window",async t=>{
  const {page,url}=await browserFixture(t);
  await page.goto(url);

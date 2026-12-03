@@ -39,7 +39,7 @@ using namespace informer::setup_detail;
 constexpr int64_t timeout_us = 300LL * 1000000;
 struct Session {
     std::atomic<int64_t> activity{0};
-    std::atomic<bool> finished{false}, pending{false}, exit_requested{false};
+    std::atomic<bool> finished{false}, saving{false}, pending{false}, exit_requested{false};
     SetupCandidate candidate{};
     DraftSession draft{};
     TestResult outcome{};
@@ -62,7 +62,6 @@ struct Session {
     int64_t scan_started = 0, last_scan = 0;
     char own_ssid[24]{};
     ScanResults scan_results{};
-    const char* result = "Waiting for a test.";
 };
 struct ButtonWatch {
     Session* session;
@@ -379,12 +378,13 @@ esp_err_t begin_test(httpd_req_t* req, bool wifi_only, bool finalize=false) {
     if(!wifi_only&&s->draft.draft.connection[0]&&!parse_connection(s->draft.draft.connection,candidate)){secure_clear(&candidate,sizeof candidate);return error(req,"400 Bad Request","invalid_connection");}
     bool valid=wifi_only?resolve_wifi(candidate):resolve_saved(candidate);
     if(!valid) { secure_clear(&candidate,sizeof candidate); return error(req,"400 Bad Request","invalid_configuration"); }
-    if(expired(s)) { secure_clear(&candidate,sizeof candidate); return error(req,"410 Gone","session_expired"); }
+    if (finalize) s->saving.store(true);
+    if (expired(s) || (finalize && s->exit_requested.load())) {
+        if (finalize) s->saving.store(false);
+        secure_clear(&candidate, sizeof candidate);
+        return error(req, "410 Gone", "session_expired");
+    }
     if (finalize) {
-        if (s->exit_requested.load()) {
-            secure_clear(&candidate, sizeof candidate);
-            return error(req, "410 Gone", "session_expired");
-        }
         WifiProfile wifi{};
         ServerProfile server{};
         std::memcpy(wifi.ssid, candidate.ssid, sizeof wifi.ssid);
@@ -400,7 +400,9 @@ esp_err_t begin_test(httpd_req_t* req, bool wifi_only, bool finalize=false) {
             s->failed_save_revision = revision;
             s->outcome.error = "persistence_failed";
             read_saved_profiles(*s);
-            return error(req, "500 Internal Server Error", "persistence_failed");
+            const auto response=error(req, "500 Internal Server Error", "persistence_failed");
+            s->saving.store(false);
+            return response;
         }
         s->failed_save_revision = -1;
         s->saved_wifi = s->saved_server = true;
@@ -411,6 +413,7 @@ esp_err_t begin_test(httpd_req_t* req, bool wifi_only, bool finalize=false) {
     esp_err_t r=json(req,out);
     if(r==ESP_OK || finalize) { if(!wifi_only)s->draft.tested_revision=revision; s->wifi_only=wifi_only; s->finalize=finalize;std::strcpy(s->return_view,wifi_only?view:"overview"); s->wifi_test={static_cast<int64_t>(revision),false,false}; ++s->test_id; s->outcome={};  s->pending.store(true); }
     else secure_clear(&s->candidate,sizeof s->candidate);
+    if (finalize) s->saving.store(false);
     return r;
 }
 esp_err_t test(httpd_req_t* req) { return begin_test(req,false); }
@@ -475,7 +478,7 @@ SetupExit run_setup(SetupProbe probe, SetupDraw draw, SetupProbe wifi_probe, Set
     esp_event_handler_instance_t scan_handler = nullptr;
     httpd_handle_t server = nullptr;
     int dns_fd = -1;
-    bool result_pending=false, terminal_drawn=false;
+    bool terminal_drawn=false;
     esp_netif_dns_info_t dns_info{};
     uint8_t offer_dns = 1;
     sockaddr_in dns_addr{};
@@ -568,16 +571,9 @@ restart_ap:
     dns_addr.sin_family = AF_INET; dns_addr.sin_port = htons(53);
     dns_addr.sin_addr.s_addr = ip.ip.addr;
     if (bind(dns_fd, reinterpret_cast<sockaddr*>(&dns_addr), sizeof dns_addr) != 0) goto cleanup;
-    if (!session.activity.load()) {
-        if (!draw(ssid, password, "Join Wi-Fi and open http://192.168.4.1/")) goto cleanup;
-
-    }
     if (watch.failed.load()) unsafe_setup();
     if (session.exit_requested.load()) { ok=true; exit=SetupExit::Timetable; goto cleanup; }
-    if (result_pending) {
-        if (!draw(ssid,password,session.result)) goto cleanup;
-        result_pending=false;
-    }
+    if (!draw(ssid, password)) goto cleanup;
     if (watch.failed.load()) unsafe_setup();
     if (session.exit_requested.load()) { ok=true; exit=SetupExit::Timetable; goto cleanup; }
     session.activity.store(esp_timer_get_time());++session.ap_generation;
@@ -585,7 +581,7 @@ restart_ap:
     for (const auto& route : routes) {
         if (httpd_register_uri_handler(server, &route) != ESP_OK) goto cleanup;
     }
-    while (!session.finished.load() && (session.pending.load() || !expired(&session))) {
+    while (!session.finished.load() && (!expired(&session) || session.saving.load() || session.pending.load())) {
         if (watch.failed.load()) unsafe_setup();
         if (session.exit_requested.load()) { exit=SetupExit::Timetable; break; }
         if (session.pending.load()) {
@@ -625,15 +621,10 @@ restart_ap:
                 session.finished.store(true);session.pending.store(false);break;
             }
             if(session.wifi_only)session.outcome.record_wifi(r.wifi_ok);
-            else {
-                session.outcome.record(r.wifi_ok,r.server_ok,false,false);
-                session.outcome.error=!r.wifi_ok?"wifi_failed":!r.server_ok?"server_failed":"";
-            }
+            else session.outcome.record(r.wifi_ok,r.server_ok);
             session.wifi_test.ok=r.wifi_ok;
             secure_clear(&session.candidate,sizeof session.candidate);
-            session.result=r.wifi_ok?(session.wifi_only?"Wi-Fi connected.":r.server_ok?"Connection test passed.":"Server test failed."):"Wi-Fi test failed.";
             session.pending.store(false);
-            result_pending=true;
             goto restart_ap;
         }
         service_scan(&session);

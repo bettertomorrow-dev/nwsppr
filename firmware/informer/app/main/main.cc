@@ -86,24 +86,24 @@ static void time_text(uint64_t epoch, char *out, size_t len) {
     time_t t = static_cast<time_t>(epoch); tm local{};
     if (!localtime_r(&t, &local) || !strftime(out, len, "%d.%m.%Y %H:%M", &local)) snprintf(out, len, "Time unavailable");
 }
-static bool draw_setup(const char *ssid, const char *password, const char *message) {
+static bool draw_setup(const char *ssid, const char *password) {
     if (panel_fault || !frame) return false;
-    informer::draw_setup_screen(frame, ssid, password, message); return refresh();
+    informer::draw_setup_screen(frame, ssid, password); return refresh();
 }
 static bool draw_setup_notice(const char* title,const char* detail,bool terminal,bool return_to_setup) {
     if(panel_fault||!frame)return false;
     informer::draw_setup_notice(frame,title,detail,terminal,return_to_setup);return refresh();
 }
 static SetupProbeResult probe_wifi(const SetupCandidate& c) {
-    if (panel_fault) return {false,false,"Display unavailable"};
+    if (panel_fault) return {false,false};
     const bool ok=test_wifi_with_config(c.ssid,c.password)==FetchError::ok;
-    return {ok,false,ok?"Wi-Fi connected":"Wi-Fi test failed"};
+    return {ok,false};
 }
 static SetupProbeResult probe(const SetupCandidate& c) {
-    if (panel_fault || !frame) return {false, false, "Display unavailable"};
+    if (panel_fault || !frame) return {false, false};
     bool wifi = false; uint64_t epoch = 0;
     auto result = fetch_frame_with_config(c.ssid, c.password, c.endpoint, c.token, frame, kFrameSize, battery.mv, battery.percent, epoch, wifi);
-    return {wifi, result == FetchError::ok, result == FetchError::ok ? "Connection successful" : (wifi ? "Server test failed" : "Wi-Fi test failed")};
+    return {wifi, result == FetchError::ok};
 }
 #endif
 static bool missing_configuration() {
@@ -150,7 +150,7 @@ static void update() {
         time_text(last, previous, sizeof previous); battery_text(power, sizeof power);
         if (result == FetchError::missing_config)
             informer::draw_setup_notice(frame, "SETUP REQUIRED",
-                "Wi-Fi or server settings\nare missing. Open setup to\nconfigure this device.", true, false);
+                "Wi-Fi or server settings missing.", true, false);
         else informer::draw_error_screen(frame, "Update failed", attempt, previous, power);
         refresh();
     }

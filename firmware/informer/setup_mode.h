@@ -7,12 +7,10 @@ struct SetupCandidate {
 struct SetupProbeResult {
     bool wifi_ok;
     bool server_ok;
-    const char* error;
 };
 
 using SetupProbe = SetupProbeResult (*)(const SetupCandidate&);
-using SetupDraw = bool (*)(const char* ap_ssid, const char* ap_password,
-                           const char* message);
+using SetupDraw = bool (*)(const char* ap_ssid, const char* ap_password);
 
 using SetupNotice = bool (*)(const char* title,const char* detail,bool terminal,bool return_to_setup);
 enum class SetupExit { Sleep, Timetable, Fault };

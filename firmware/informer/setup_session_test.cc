@@ -20,12 +20,12 @@ int main() {
     assert(!*result.error);
     result.record_wifi(false);
     assert(!result.wifi.ok && !result.wifi.saved && !result.server.tested);
-    result.record(true, false, true, false);
-    assert(result.wifi.saved && result.server.tested && !result.server.saved);
+    result.record(true, false);
+    assert(!result.wifi.saved && result.server.tested && !result.server.saved);
     assert(!std::strcmp(result.error, "server_failed"));
-    result.record(false, false, false, false);
+    result.record(false, false);
     assert(!result.wifi.saved && !result.server.tested);
-    result.record(true, true, false, true);
-    assert(!result.wifi.saved && result.server.saved && !std::strcmp(result.error, "persistence_failed"));
+    result.record(true, true);
+    assert(!result.wifi.saved && !result.server.saved && !*result.error);
     s.wipe(); assert(!s.draft.ssid[0] && !s.draft.password[0]);
 }

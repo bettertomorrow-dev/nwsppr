@@ -46,8 +46,9 @@
   $("wifi-back").disabled=closed||busy;
   $("finish").disabled=closed||busy||scanBusy;
   const ssid=$("ssid").value;
-  const network=[...$("networks").children].find(row=>row.dataset.ssid===ssid);
-  const wifiReady=session?.saved.wifi&&(!ssid||ssid===session.saved_ssid)||ssid&&($("password").value||!network||network.dataset.security==="open");
+  const matchingNetworks=[...$("networks").children].filter(row=>row.dataset.ssid===ssid);
+  const openOrUnlisted=!matchingNetworks.length||matchingNetworks.some(row=>row.dataset.security==="open");
+  const wifiReady=session?.saved.wifi&&(!ssid||ssid===session.saved_ssid)||ssid&&($("password").value||openOrUnlisted);
   $("test").disabled=closed||busy||scanBusy||!hasChanges||!wifiReady||(!session?.saved.server&&!$("connection").value.trim())||!same(values(),ack)||!!pending;
   $("scan").classList.toggle("is-scanning",scanBusy);
   $("scan").setAttribute("aria-busy",String(scanBusy));

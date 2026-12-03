@@ -46,7 +46,7 @@ void draw_qr(uint8_t*f,const std::string&s,const std::string&p){
  for(int r=0;r<n;r++)for(int c=0;c<n;c++)if(qrcodegen_getModule(code,c,r))box(f,x+c*scale,y+r*scale,scale,scale,black);
 }
 }
-void draw_setup_screen(uint8_t*f,const char*ssid,const char*password,const char*message){
+void draw_setup_screen(uint8_t*f,const char*ssid,const char*password){
  if(!f)return;
  clear(f);
  for(int y=0;y<31;y++)for(int x=0;x<164;x++)pixel(f,18+x,11+y,kSetupLogo[y][x]);
@@ -61,7 +61,6 @@ void draw_setup_screen(uint8_t*f,const char*ssid,const char*password,const char*
  box(f,0,370,300,30,yellow);
  const std::string address="http://192.168.4.1/";
  setup_text(f,(300-setup_width(address))/2,372,address);
- (void)message;
 }
 void draw_error_screen(uint8_t*f,const char*error,const char*attempted,const char*last,const char*battery){if(!f)return;clear(f);print(f,12,10,"UPDATE FAILED",2,red);print(f,12,52,value(error,"Unknown error").substr(0,64).c_str());label(f,110,"Failed at");print(f,12,132,value(attempted,"Time unavailable").substr(0,48).c_str());label(f,186,"Last success");print(f,12,208,value(last,"Time unavailable").substr(0,48).c_str());label(f,270,"Battery");print(f,12,292,value(battery,"Unknown").substr(0,48).c_str());print(f,12,374,"NO NEW DATA",1,red);}
 void draw_setup_notice(uint8_t*f,const char*title,const char*detail,bool terminal,bool return_to_setup){
