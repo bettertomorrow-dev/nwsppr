@@ -2,7 +2,7 @@
 
 Use this guide to set up the four-color Zectrix NOTE4C and its home server,
 either directly or with a coding agent. Work from the cloned repository and
-follow [AGENTS.md](../AGENTS.md). Use a Linux host with Docker and RTK for the
+follow [AGENTS.md](../AGENTS.md). Use a Linux host with Docker for the
 USB-connected display and Docker Compose for the server.
 
 1. [Build and flash the firmware](#firmware-and-device-setup).
@@ -17,11 +17,11 @@ recovery and diagnostic builds.
 ### Build and test
 
 From the repository root, build the production application and run the native
-tests on a Linux host with Docker and RTK.
+tests on a Linux host with Docker.
 
 ```sh
-rtk proxy sh firmware/informer/app/build.sh
-rtk proxy sh firmware/informer/test-native.sh
+sh firmware/informer/app/build.sh
+sh firmware/informer/test-native.sh
 ```
 
 The firmware image includes Node.js, the portal's Mustache dependency, ESP-IDF,
@@ -57,10 +57,10 @@ checkout.
 
 ```sh
 port=/dev/serial/by-id/REPLACE_WITH_NOTE4C_ID
-backup=$(rtk proxy mktemp -d "$HOME/nwsppr-flash.XXXXXXXX")
+backup=$(mktemp -d "$HOME/nwsppr-flash.XXXXXXXX")
 build="${XDG_DATA_HOME:-$HOME/.local/share}/nwsppr/informer-build"
 device() {
-  rtk proxy sh firmware/informer/tooling.sh serial "$port" "$backup" "$@"
+  sh firmware/informer/tooling.sh serial "$port" "$backup" "$@"
 }
 device flash-id
 ```
@@ -75,9 +75,9 @@ approval steps.
 ```sh
 device read-flash 0x0 0x1000000 /backup/full-flash.bin &&
   device verify-flash 0x0 /backup/full-flash.bin &&
-  rtk proxy cmp -n 3072 -i 32768:0 "$backup/full-flash.bin" "$build/partition_table/partition-table.bin" &&
-  rtk proxy cp "$build/informer.bin" "$backup/informer.bin" &&
-  rtk proxy sha256sum "$backup/informer.bin"
+  cmp -n 3072 -i 32768:0 "$backup/full-flash.bin" "$build/partition_table/partition-table.bin" &&
+  cp "$build/informer.bin" "$backup/informer.bin" &&
+  sha256sum "$backup/informer.bin"
 ```
 
 The comparison uses the 3,072-byte partition table at `0x8000`. Confirm OTA slot
@@ -110,12 +110,12 @@ Preserve an existing `.env` and data volume. For a new installation, copy the
 template into `.env` in the repository root and restrict access:
 
 ```sh
-rtk proxy install -m 600 .env.example .env
+install -m 600 .env.example .env
 ```
 
 Use secure input for secrets or have the operator edit `.env` locally. Generate
-`DEVICE_TOKEN` privately with `rtk proxy openssl rand -hex 32`. Put your
-Digitransit/HSL Routing API key in `HSL_API_KEY` and your BotFather token in
+`DEVICE_TOKEN` privately with `openssl rand -hex 32`. Put your Digitransit/HSL
+Routing API key in `HSL_API_KEY` and your BotFather token in
 `TELEGRAM_BOT_TOKEN`. Set `TELEGRAM_OWNER` to your own Telegram `@username`. Set
 `LAN_IP` to the server's reachable LAN IPv4 address. `NWSPPR_UID` and
 `NWSPPR_GID` default to 1000 and control the container user and data-volume
@@ -142,9 +142,9 @@ no secret-file mounts.
 From the repository root, Compose reads `.env` automatically:
 
 ```sh
-rtk proxy docker compose -p nwsppr up -d --build
-rtk proxy docker compose -p nwsppr ps
-rtk proxy docker compose -p nwsppr logs --tail 100
+docker compose -p nwsppr up -d --build
+docker compose -p nwsppr ps
+docker compose -p nwsppr logs --tail 100
 ```
 
 Check `http://YOUR_SERVER_IP:8088/healthz`, substituting your address and port.
@@ -164,7 +164,8 @@ Keeping an old binding while changing the configured username makes the bot fail
 closed. Do not remove the whole volume. The first binding trusts Telegram's
 current username assignment; use a username you currently control.
 
-Configure stops and routes, then verify Departures and Image with live HSL data.
+Select at least one route for each stop you want to see. A stop with no routes
+selected shows no departures. Verify Departures and Image with live HSL data.
 Confirm another account cannot access commands or callbacks. Bot previews do not
 contact the display. The display receives only the server address and device
 token, never the HSL key or Telegram token.
@@ -210,6 +211,10 @@ display. Name any unresolved blocker or unverified step.
 ## Firmware reference
 
 ### Fault recovery and battery
+
+Timetable display, portrait readability, local network-error recovery, captive
+setup and ten battery-powered manual refreshes were observed on one unit. Later
+changes require their own device acceptance.
 
 A failed or interrupted panel operation retains `informer/panel_fault` and
 blocks automatic retry. Inspect the fault and preserve a private NVS backup
@@ -288,8 +293,8 @@ software checks.
 
 ### Panel-free diagnostic build
 
-Run `rtk proxy sh firmware/informer/app/build-diagnostic.sh` from the repository
-root. It enables `INFORMER_DIAGNOSTIC` and writes to the separate
+Run `sh firmware/informer/app/build-diagnostic.sh` from the repository root. It
+enables `INFORMER_DIAGNOSTIC` and writes to the separate
 `informer-diagnostic-build` directory under the same data directory. Follow the
 [flashing procedure](#flash-the-application) before flashing and set `build` to
 the intended build directory for any supervised proof.
@@ -314,15 +319,15 @@ power behavior are not hardware verified.
 
 Extract **only** the complete `informer/diagnostic` blob into a private file
 using a suitable NVS parser, then run
-`rtk proxy python3 firmware/informer/app/decode-diagnostic.py /private/path/blob.bin`
-from the repository root. Never pass a complete NVS image or parser dump to this
+`python3 firmware/informer/app/decode-diagnostic.py /private/path/blob.bin` from
+the repository root. Never pass a complete NVS image or parser dump to this
 decoder. The fixed-size decoder prints only record fields.
-`rtk proxy python3 firmware/informer/app/decode-diagnostic.py --test` checks
-ring ordering and truncated input. Values of -1 mean the step was not reached.
-Reset/wake values, ESP error codes and fetch/battery enums use the ESP-IDF and
-source definitions. Branch: 0 idle, 1 release housekeeping, 2 manual short, 3
-setup, 4 timer. Veto: 0 none, 1 panel/storage fault guard, 2 allocation, 3
-critical battery, 4 battery alert. A setup branch can also have a veto.
+`python3 firmware/informer/app/decode-diagnostic.py --test` checks ring ordering
+and truncated input. Values of -1 mean the step was not reached. Reset/wake
+values, ESP error codes and fetch/battery enums use the ESP-IDF and source
+definitions. Branch: 0 idle, 1 release housekeeping, 2 manual short, 3 setup, 4
+timer. Veto: 0 none, 1 panel/storage fault guard, 2 allocation, 3 critical
+battery, 4 battery alert. A setup branch can also have a veto.
 Pre-initialization retained fields are only meaningful when `pre_magic` is 1 and
 reset was not power-on. The record is committed only at sleep preparation, so a
 reset earlier in execution leaves no record for that boot.
@@ -337,20 +342,54 @@ logged, with the successful epoch retained through ordinary deep sleep as a
 fallback. Physical power loss can still lose that fallback after a failed NVS
 commit.
 
-`rtk proxy sh firmware/informer/app/build-timer-proof.sh` builds a separate
-diagnostic image with `INFORMER_TIMER_PROOF=ON`; it changes the interval to 60
-seconds and requires `INFORMER_DIAGNOSTIC=ON`. The timer branch records timer
-wake and battery data, but never fetches a frame or uses the panel or setup AP.
-Restore the production firmware after the supervised hardware proof. A 60-second
-check does not measure six-hour timer accuracy, battery current, or runtime.
+`sh firmware/informer/app/build-timer-proof.sh` builds a separate diagnostic
+image with `INFORMER_TIMER_PROOF=ON`; it changes the interval to 60 seconds and
+requires `INFORMER_DIAGNOSTIC=ON`. The timer branch records timer wake and
+battery data, but never fetches a frame or uses the panel or setup AP. Restore
+the production firmware after the supervised hardware proof. A 60-second check
+does not measure six-hour timer accuracy, battery current, or runtime.
 
 Diagnostic query fields for SSID/password and endpoint/token now hold the shared
 profile-loader status; corresponding OPEN fields remain -1. They describe the
 selected profile, including the legacy fallback, rather than only the old
 individual keys.
 
-For a supervised audio check,
-`rtk proxy sh firmware/informer/app/build-audio-proof.sh` builds an awake,
-panel-free image in `informer-audio-proof-build`. The vendored ES8311 sources
-come from Espressif's esp_codec_dev 1.5.4 and include their
+For a supervised audio check, `sh firmware/informer/app/build-audio-proof.sh`
+builds an awake, panel-free image in `informer-audio-proof-build`. The vendored
+ES8311 sources come from Espressif's esp_codec_dev 1.5.4 and include their
 [Apache-2.0 license](../firmware/informer/vendor/esp_codec_dev/LICENSE).
+
+## Local development
+
+```sh
+npm ci --prefix renderer
+sh firmware/informer/test-native.sh
+node --test server/*.test.js renderer/test/*.test.js
+npm --prefix renderer run setup:test
+sh firmware/informer/app/build.sh
+```
+
+Renderer tests use Playwright Chromium. If it is missing, install it with
+`sh -c 'cd renderer && npx playwright install --with-deps chromium'`, or run the
+Node test suite in the supplied Docker image. The host Node.js commands in this
+section are for local server, renderer, and setup portal development.
+
+To edit the setup UI without hardware:
+
+```sh
+npm --prefix renderer run setup:dev
+```
+
+Open `http://127.0.0.1:8090/`. The simulator uses synthetic networks and
+credentials. Open `http://127.0.0.1:8090/__controls` to select a scenario. The
+same generated page is embedded in firmware; the simulator does not update a
+device.
+
+To format and lint the Markdown, run these from the repository root with Node.js
+22 or newer.
+
+```sh
+npm ci
+npm run docs:format
+npm run docs:lint
+```

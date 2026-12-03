@@ -316,8 +316,8 @@ instruments as limits.
 Sol records confirmed decisions and observations in the project notes. The
 handoff includes Compose startup, acquiring and rotating keys, owner binding,
 using the bot, Wi-Fi setup, troubleshooting, build/flash/rollback and
-measurement results. Shell commands follow `RTK.md`. Keep secrets, toolchains,
-dumps and large build outputs outside the repository.
+measurement results. Keep secrets, toolchains, dumps and large build outputs
+outside the repository.
 
 For each phase, record implementation, automated verification, device
 observations, user confirmation and pending checks separately.
