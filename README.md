@@ -1,13 +1,15 @@
 ![NWSPPR, smart e-ink fridge magnet firmware in progress. A NOTE4C displays Helsinki departures. Send feature requests via Issues.](docs/assets/nwsppr-header.png)
 
+## Now
+
 A Helsinki public transport departures display for the four-color Zectrix NOTE4C.
 The device fetches a timetable from your home server when you press BOOT, refreshes
 its e-paper screen, then returns to deep sleep. A private Telegram bot manages
 stops, routes, directions and display labels, and sends timetable previews.
 
-The portrait layout shows up to four stops. One to three stops get three departures
-each; four stops get two each. Hold the display with USB on the right to read it.
-Bot requests contact the server, without waking the display.
+## Then
+
+An informer that presents data from different sources, such as weather, calendar, and currency rates, in an opinionated way.
 
 ## Install with a coding agent
 
