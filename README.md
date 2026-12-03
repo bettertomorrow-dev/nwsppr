@@ -2,9 +2,18 @@
 
 ![NWSPPR, smart e-ink fridge magnet firmware in progress. A NOTE4C displays Helsinki departures. Send feature requests via Issues.](docs/assets/nwsppr-header.png)
 
-nwsppr turns a four-color Zectrix NOTE4C into an e-ink departure board for
-Helsinki public transport. Press BOOT to see when your ride leaves. Use a
-private Telegram bot to choose stops and routes and preview the display.
+## Now
+
+A Helsinki public transport departures display for the four-color Zectrix
+NOTE4C. The device fetches a timetable from your home server when you press
+BOOT, refreshes its e-paper screen, then returns to deep sleep. A private
+Telegram bot manages stops, routes, directions and display labels, and sends
+timetable previews.
+
+## Then
+
+An informer that presents data from different sources, such as weather,
+calendar, and currency rates, in an opinionated way.
 
 ## Set up with a coding agent
 
