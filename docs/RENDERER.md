@@ -43,17 +43,7 @@ Edit `template.html` to change layout, styles and visible labels. Mustache uses 
 
 Only trusted local SVG and font assets use triple braces. Keep all provider/user text in ordinary double-brace tags so it remains escaped. The pinned `mustache` dependency has no runtime dependencies and needs no build step.
 
-To inspect the device screens, run the gallery from the repository root.
-
-```sh
-rtk proxy npm --prefix renderer run render:screens
-```
-
-Open `build/screen-gallery/index.html`. The catalog compiles the firmware's
-local screen drawing functions on the host. Timetable images use the server
-renderer. The gallery and exported PNGs use synthetic data.
-
-Generate timetable preview files after editing:
+Generate preview files after editing:
 
 ```sh
 rtk proxy npm --prefix renderer run render:demo
