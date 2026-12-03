@@ -1,23 +1,28 @@
+# nwsppr
+
 ![NWSPPR, smart e-ink fridge magnet firmware in progress. A NOTE4C displays Helsinki departures. Send feature requests via Issues.](docs/assets/nwsppr-header.png)
 
 ## Now
 
-A Helsinki public transport departures display for the four-color Zectrix NOTE4C.
-The device fetches a timetable from your home server when you press BOOT, refreshes
-its e-paper screen, then returns to deep sleep. A private Telegram bot manages
-stops, routes, directions and display labels, and sends timetable previews.
+A Helsinki public transport departures display for the four-color Zectrix
+NOTE4C. The device fetches a timetable from your home server when you press
+BOOT, refreshes its e-paper screen, then returns to deep sleep. A private
+Telegram bot manages stops, routes, directions and display labels, and sends
+timetable previews.
 
 ## Then
 
-An informer that presents data from different sources, such as weather, calendar, and currency rates, in an opinionated way.
+An informer that presents data from different sources, such as weather,
+calendar, and currency rates, in an opinionated way.
 
 ## Install with a coding agent
 
-Use a coding agent with terminal access, such as Codex or Claude Code. The server
-needs Linux, Docker with Compose, Git, Node.js 24 or newer, and RTK for the supplied
-scripts. Firmware checks also need a C++17 compiler and OpenSSL development headers.
-The supported device is the four-color ESP32-S3 NOTE4C with 16 MB flash. Other
-panels and partition layouts need separate verification.
+Use a coding agent with terminal access, such as Codex or Claude Code.
+Installation uses Linux, Docker with Compose, Git, and RTK for the supplied
+scripts. Connect the display by USB to the Linux host running Docker when it's
+time to flash. Node.js, ESP-IDF, the compilers, and esptool for firmware work
+all run in Docker. The supported device is the four-color ESP32-S3 NOTE4C with
+16 MB flash. Other panels and partition layouts need separate verification.
 
 Clone the repository and open it in your agent:
 
@@ -26,46 +31,28 @@ git clone https://github.com/bettertomorrow-dev/nwsppr.git
 cd nwsppr
 ```
 
-Give the agent this request:
+Give the agent [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) with this request:
 
 ```text
-Install nwsppr for my Zectrix NOTE4C and home server.
-Read AGENTS.md, README.md, docs/DEPLOYMENT.md and docs/FIRMWARE.md.
-Inspect this host and ask for the server LAN IPv4 address, my Telegram
-@username, and the USB device when needed. Use my own HSL API key and Telegram bot.
-Collect tokens through secure input or let me edit the ignored .env file;
-do not ask me to paste secrets into chat or print them in logs.
-Create .env from .env.example and restrict its permissions to 0600. Install renderer
-dependencies, run the software checks, build and start the Docker service.
-Verify health, persistent configuration and Telegram owner authorization.
-Build production firmware with all diagnostic/proof options disabled.
-Before flashing, verify this device's flash size and partition layout and save
-and verify a private full-flash backup. Explain the exact application-only write
-and get my confirmation before flashing. Preserve NVS, the bootloader, partition
-table and photo storage. Never clear a panel fault guard without new explicit
-permission. Keep battery warnings disabled until calibration.
-Help me configure Wi-Fi and the bot's /connect string, select stops and routes,
-and verify one timetable refresh. Report software checks separately from what
-we actually observe on the device, including anything still unverified.
+Follow docs/DEPLOYMENT.md to install nwsppr on my NOTE4C and home server.
 ```
 
 Have these ready:
 
 - A Digitransit/HSL Routing API key.
-- Your own Telegram bot token from BotFather and your Telegram `@username`.
-  The bot binds that username to your account ID when you first message it.
+- Your own Telegram bot token from BotFather and your Telegram `@username`. The
+  bot binds that username to your account ID when you first message it.
 - A stable LAN IPv4 address for the server, reachable from the display's Wi-Fi.
 - A 2.4 GHz Wi-Fi network and a USB data cable for the device.
 
-The agent can prepare and test the software before the device is connected.
-Keep credentials in the ignored `.env` and flash backups outside the checkout.
-See [deployment](docs/DEPLOYMENT.md) for configuration and maintenance.
+The agent can prepare and test the software before the device is connected. Keep
+credentials in the ignored `.env` and flash backups outside the checkout.
 
 ## Use the display
 
 - Press BOOT briefly to fetch and display a timetable.
-- Hold BOOT for about four seconds to start password-protected Wi-Fi setup.
-  Scan the displayed QR, or join that network and open `http://192.168.4.1/`.
+- Hold BOOT for about four seconds to start password-protected Wi-Fi setup. Scan
+  the displayed QR, or join that network and open `http://192.168.4.1/`.
 - Select Wi-Fi, then use `/connect` in your bot and paste its connection string
   into the setup page. Treat the string as a secret. Leaving existing settings
   blank retains them. Save changes completes setup and puts the device to sleep.
@@ -92,7 +79,9 @@ rtk proxy sh firmware/informer/app/build.sh
 
 Renderer tests use Playwright Chromium. If it is missing, install it with
 `rtk proxy sh -c 'cd renderer && npx playwright install --with-deps chromium'`,
-or run the Node test suite in the supplied Docker image.
+or run the Node test suite in the supplied Docker image. The host Node.js
+commands in this section are for local server, renderer, and setup portal
+development.
 
 To edit the setup UI without hardware:
 
@@ -100,29 +89,37 @@ To edit the setup UI without hardware:
 rtk proxy npm --prefix renderer run setup:dev
 ```
 
-Open `http://127.0.0.1:8090/`. The simulator uses synthetic networks and credentials.
-Its controls page selects scenarios. See the [setup portal guide](docs/SETUP_PORTAL.md).
-The same generated page is embedded in firmware; the simulator does not update a device.
+Open `http://127.0.0.1:8090/`. The simulator uses synthetic networks and
+credentials. Open `http://127.0.0.1:8090/__controls` to select a scenario. The
+same generated page is embedded in firmware; the simulator does not update a
+device.
+
+To format and lint the Markdown, run these from the repository root with Node.js
+22 or newer.
+
+```sh
+rtk proxy npm ci
+rtk proxy npm run docs:format
+rtk proxy npm run docs:lint
+```
 
 ## Hardware status
 
 Timetable display, portrait readability, local network-error recovery, captive
-setup and ten battery-powered manual refreshes were observed on one unit.
-See [hardware evidence](docs/HARDWARE_PROOF.md) for the scope of each observation.
-Later changes require their own device acceptance.
+setup and ten battery-powered manual refreshes were observed on one unit. Later
+changes require their own device acceptance.
 
 Battery voltage and percentage remain estimates. Battery warnings stay disabled
 until calibration. Sleep current, battery runtime, interrupted-waveform safety
 and actual six-hour timer accuracy remain unmeasured.
 
-For ROM download, hold RESET, hold BOOT, release RESET, then release BOOT.
-Start the application with physical RESET and BOOT released. Opening a USB serial
+For ROM download, hold RESET, hold BOOT, release RESET, then release BOOT. Start
+the application with physical RESET and BOOT released. Opening a USB serial
 monitor has reset the tested unit into download mode.
 
 ## Documentation
 
-- [Deployment](docs/DEPLOYMENT.md) covers installation and maintenance.
-- [Firmware](docs/FIRMWARE.md), [button audio](docs/BUTTON_AUDIO.md) and [hardware evidence](docs/HARDWARE_PROOF.md) cover the device and its diagnostic builds.
-- [Renderer](docs/RENDERER.md), [Telegram bot](docs/TELEGRAM_BOT.md) and [setup portal](docs/SETUP_PORTAL.md) cover development and testing.
-- [Frame contract](docs/FRAME_CONTRACT.md), [server contract](docs/SERVER_CONTRACT.md) and [setup contract](docs/SETUP_CONTRACT.md) define the interfaces.
-- [Original implementation plan](docs/ARCHIVE_IMPLEMENTATION_PLAN.md) records the initial requirements and workflow.
+- [Installation and operation](docs/DEPLOYMENT.md) covers flashing, server
+  setup, pairing and firmware maintenance.
+- [Original implementation plan](docs/ARCHIVE_IMPLEMENTATION_PLAN.md) records
+  the initial requirements and workflow.
