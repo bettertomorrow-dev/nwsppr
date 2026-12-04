@@ -104,7 +104,7 @@ export function createServer(options = {}) {
     if (!telegramConfigured()) return;
     const bot = options.runBot ?? runBot;
     const getDeviceConnectionInfo = options.getDeviceConnectionInfo ?? createDeviceConnectionInfo({baseUrl:options.devicePublicBaseUrl ?? process.env.DEVICE_PUBLIC_BASE_URL,tokenFile});
-    botPromise = Promise.resolve().then(()=>bot({botConfig,store,fetchSnapshot:snapshot,searchStops,stopOptions,render:limitedRender,getDeviceConnectionInfo,signal:controller.signal})).then(()=>{if(!controller.signal.aborted) botFailed=true;},()=>{if(!controller.signal.aborted) botFailed=true;});
+    botPromise = Promise.resolve().then(()=>bot({dataDir:dir,botConfig,store,fetchSnapshot:snapshot,searchStops,stopOptions,render:limitedRender,getDeviceConnectionInfo,signal:controller.signal})).then(()=>{if(!controller.signal.aborted) botFailed=true;},()=>{if(!controller.signal.aborted) botFailed=true;});
   };
   server.stop = async () => { controller.abort(); await new Promise(resolve=>server.listening ? server.close(resolve) : resolve()); await Promise.allSettled([...active,botPromise].filter(Boolean)); };
   return server;

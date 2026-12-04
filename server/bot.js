@@ -19,8 +19,8 @@ export async function loadBotConfig(dir) {
   return {token, ownerId, authorized};
 }
 
-export async function runBot({botConfig,store,fetchSnapshot,searchStops,stopOptions,render,signal,getDeviceConnectionInfo=async()=>{throw Error('Device connection info unavailable');},fetch:transport=globalThis.fetch}) {
-  const dir=process.env.DATA_DIR||'./data';
+export async function runBot({dataDir,botConfig,store,fetchSnapshot,searchStops,stopOptions,render,signal,getDeviceConnectionInfo=async()=>{throw Error('Device connection info unavailable');},fetch:transport=globalThis.fetch}) {
+  const dir=dataDir ?? (process.env.DATA_DIR || './data');
   const {token, ownerId, authorized} = botConfig ?? await loadBotConfig(dir);
   await mkdir(dir,{recursive:true}); const offsetFile=join(dir,'telegram-offset.json'); let offset=0;
   try {const state=JSON.parse(await readFile(offsetFile,'utf8'));if(!Number.isSafeInteger(state.offset)||state.offset<0)throw Error();offset=state.offset;}catch(e){if(e.code!=='ENOENT')throw Error('Invalid polling state');}

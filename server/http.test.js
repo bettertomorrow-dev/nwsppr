@@ -129,7 +129,15 @@ test('startup checks required settings before serving, and permits HTTP-only ope
     process.env = {...settings, [key]:''};
     await assert.rejects(start(options));
   }
-  for (const config of [settings, {DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic'}]) {
+  const fileSettings = {};
+  for (const [name, value] of Object.entries({
+    DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic', TELEGRAM_BOT_TOKEN:'synthetic', TELEGRAM_OWNER_ID:'123456789'
+  })) {
+    const path = join(dataDir, name);
+    await writeFile(path, value, {mode:0o600});
+    fileSettings[name + '_FILE'] = path;
+  }
+  for (const config of [settings, fileSettings, {DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic'}]) {
     process.env = {...config};
     const server = await start(options);
     try { assert.ok(server.listening); } finally { await server.stop(); }
