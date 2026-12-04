@@ -1,0 +1,11 @@
+**/node_modules
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/data
+**/*.log
+renderer/demo-preview.*
+renderer/demo-frame.bin
+renderer/four-stops-preview.*
+renderer/four-stops-frame.bin

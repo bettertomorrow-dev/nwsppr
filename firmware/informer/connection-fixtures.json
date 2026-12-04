@@ -1,0 +1,112 @@
+[
+  {
+    "input": "http://192.168.100.22:8088/?token=demo",
+    "valid": true,
+    "endpoint": "http://192.168.100.22:8088/v1/frame",
+    "token": "demo"
+  },
+  {
+    "input": "  http://10.0.0.2:80/?token=a%2Bb%26c%25  ",
+    "valid": true,
+    "endpoint": "http://10.0.0.2:80/v1/frame",
+    "token": "a+b&c%"
+  },
+  {
+    "input": "http://192.168.1.2:65535/?token=%2520",
+    "valid": true,
+    "endpoint": "http://192.168.1.2:65535/v1/frame",
+    "token": "%20"
+  },
+  {
+    "input": "http://192.168.1.2:1/?token=a+b",
+    "valid": true,
+    "endpoint": "http://192.168.1.2:1/v1/frame",
+    "token": "a+b"
+  },
+  {
+    "input": "https://192.168.1.2:8088/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://device.local:8088/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:0/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:65536/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/v1/frame?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=x&token=y",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=x&other=y",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=x#fragment",
+    "valid": false
+  },
+  {
+    "input": "http://user@192.168.1.2:8088/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://0300.168.1.2:8088/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://3232235778:8088/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=%00",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=%20",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=%GG",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=%0d%0a",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:8088/?token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:080/?token=x",
+    "valid": false
+  },
+  {
+    "input": "http://192.168.1.2:000001/?token=x",
+    "valid": false
+  },
+  {
+    "input": "\u000bhttp://127.0.0.1:80/?token=x\f",
+    "valid": true,
+    "endpoint": "http://127.0.0.1:80/v1/frame",
+    "token": "x"
+  }
+]
