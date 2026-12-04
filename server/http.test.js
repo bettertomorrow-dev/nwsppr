@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
-import { createServer } from './main.js';
+import { createServer, start } from './main.js';
 
 async function fixture(extra={}) {
   const dir=await mkdtemp(join(tmpdir(),'nwsppr-test-')), token=join(dir,'token'); await writeFile(token,'secret');
@@ -114,4 +114,32 @@ test('one frame waits for an active render within its deadline', async t => {
     assert.equal((await frame).status,200);
     assert.equal(calls,2);
   } finally {release.resolve();await f.close();}
+});
+
+test('startup checks required settings before serving, and permits HTTP-only operation', async t => {
+  const prior = process.env;
+  const dataDir = await mkdtemp(join(tmpdir(), 'nwsppr-startup-'));
+  t.after(() => { process.env = prior; return rm(dataDir, {recursive:true, force:true}); });
+  const settings = {
+    DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic', TELEGRAM_BOT_TOKEN:'synthetic',
+    TELEGRAM_OWNER:'@example', DEVICE_PUBLIC_BASE_URL:'http://192.0.2.1:8088/'
+  };
+  const options = {dataDir, host:'127.0.0.1', port:0, runBot:async () => {}};
+  for (const key of Object.keys(settings)) {
+    process.env = {...settings, [key]:''};
+    await assert.rejects(start(options));
+  }
+  const fileSettings = {};
+  for (const [name, value] of Object.entries({
+    DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic', TELEGRAM_BOT_TOKEN:'synthetic', TELEGRAM_OWNER_ID:'123456789'
+  })) {
+    const path = join(dataDir, name);
+    await writeFile(path, value, {mode:0o600});
+    fileSettings[name + '_FILE'] = path;
+  }
+  for (const config of [settings, fileSettings, {DEVICE_TOKEN:'example', HSL_API_KEY:'synthetic'}]) {
+    process.env = {...config};
+    const server = await start(options);
+    try { assert.ok(server.listening); } finally { await server.stop(); }
+  }
 });

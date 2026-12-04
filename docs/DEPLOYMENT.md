@@ -135,7 +135,8 @@ container-only address. Legacy `DEVICE_TOKEN_FILE`, `HSL_API_KEY_FILE`,
 `TELEGRAM_BOT_TOKEN_FILE` and `TELEGRAM_OWNER_ID_FILE` remain supported by the
 server for existing installations. Environment credential values take precedence
 over file values. The supplied Compose configuration uses `.env` values and has
-no secret-file mounts.
+no secret-file mounts. Node checks the device token, HSL key and configured
+Telegram credentials before opening the HTTP port.
 
 ### Start and verify
 
@@ -183,7 +184,9 @@ Compose project name and data volume. The first matching private message creates
 the owner binding. Private credential files can remain for rollback.
 
 To run HTTP without Telegram, remove both Telegram environment entries from a
-local Compose copy. No bot credentials are needed in that mode.
+local Compose copy. For direct Node execution in HTTP-only mode, omit the
+Telegram variables entirely. Blank Telegram entries select bot mode and fail
+validation.
 
 ## Pair the display and verify a refresh
 

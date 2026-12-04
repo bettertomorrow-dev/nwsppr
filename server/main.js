@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { ConfigStore } from './config.js';
 import { fetchSnapshot, searchStops, stopOptions } from './transport.js';
-import { runBot } from './bot.js';
-import { createDeviceConnectionInfo } from './connection-info.js';
+import { loadBotConfig, runBot, telegramConfigured } from './bot.js';
+import { createDeviceConnectionInfo, parseAdvertisedBaseUrl } from './connection-info.js';
 import { render } from '../renderer/index.js';
 import { readSecret } from './secrets.js';
 
@@ -100,20 +100,26 @@ export function createServer(options = {}) {
     } catch(e) { const code=e.message; if(code==='configuration') error(503,'configuration_unavailable'); else if(code==='busy') error(503,'busy'); else if(code==='provider_timeout'||code==='timeout') error(504,'timeout'); else if(code==='provider') error(502,'provider_failure'); else error(503,'render_unavailable'); }
     finally { clearTimeout(timer); clearTimeout(providerTimer); res.off('close',disconnected); controller.signal.removeEventListener('abort',shutdown); }
   });
-  server.startBot = () => {
-    if (!process.env.TELEGRAM_BOT_TOKEN && !process.env.TELEGRAM_BOT_TOKEN_FILE && !process.env.TELEGRAM_OWNER && !process.env.TELEGRAM_OWNER_ID_FILE) return;
+  server.startBot = botConfig => {
+    if (!telegramConfigured()) return;
     const bot = options.runBot ?? runBot;
     const getDeviceConnectionInfo = options.getDeviceConnectionInfo ?? createDeviceConnectionInfo({baseUrl:options.devicePublicBaseUrl ?? process.env.DEVICE_PUBLIC_BASE_URL,tokenFile});
-    botPromise = Promise.resolve().then(()=>bot({store,fetchSnapshot:snapshot,searchStops,stopOptions,render:limitedRender,getDeviceConnectionInfo,signal:controller.signal})).then(()=>{if(!controller.signal.aborted) botFailed=true;},()=>{if(!controller.signal.aborted) botFailed=true;});
+    botPromise = Promise.resolve().then(()=>bot({dataDir:dir,botConfig,store,fetchSnapshot:snapshot,searchStops,stopOptions,render:limitedRender,getDeviceConnectionInfo,signal:controller.signal})).then(()=>{if(!controller.signal.aborted) botFailed=true;},()=>{if(!controller.signal.aborted) botFailed=true;});
   };
   server.stop = async () => { controller.abort(); await new Promise(resolve=>server.listening ? server.close(resolve) : resolve()); await Promise.allSettled([...active,botPromise].filter(Boolean)); };
   return server;
 }
 export async function start(options = {}) {
   const dir=options.dataDir ?? process.env.DATA_DIR ?? './data';
+  const token = await readSecret('DEVICE_TOKEN', options.tokenFile);
+  if (!/^[\x21-\x7e]{1,255}$/.test(token)) throw Error('Invalid device token');
+  await readSecret('HSL_API_KEY');
+  const botConfig = telegramConfigured() ? await loadBotConfig(dir) : undefined;
+  const baseUrl = options.devicePublicBaseUrl ?? process.env.DEVICE_PUBLIC_BASE_URL;
+  if (botConfig && (baseUrl !== undefined || process.env.TELEGRAM_OWNER !== undefined)) parseAdvertisedBaseUrl(baseUrl);
   await mkdir(dir,{recursive:true});
   if (!options.store) { const path=join(dir,'config.json'); const initial=await new ConfigStore(path).read(); try { await writeFile(path,JSON.stringify(initial),{mode:0o600,flag:'wx'}); } catch(e) { if(e.code !== 'EEXIST') throw e; } }
-  const server=createServer(options); await new Promise((resolve,reject)=>server.once('error',reject).listen(options.port ?? Number(process.env.PORT || 8088),options.host ?? '0.0.0.0',resolve)); server.startBot(); return server;
+  const server=createServer(options); await new Promise((resolve,reject)=>server.once('error',reject).listen(options.port ?? Number(process.env.PORT || 8088),options.host ?? '0.0.0.0',resolve)); server.startBot(botConfig); return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   start().then(server=>{ for(const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>server.stop().then(()=>process.exit(0))); }).catch(()=>{ console.error('Server startup failed'); process.exitCode=1; });
