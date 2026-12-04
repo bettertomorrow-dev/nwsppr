@@ -6,17 +6,28 @@ import { readSecret } from './secrets.js';
 import { createOwnerAuthorization } from './bot-owner.js';
 
 const clean=(v,n=90)=>String(v??'').replace(/[\x00-\x1f\x7f<>]/g,'').slice(0,n);
-export async function runBot({store,fetchSnapshot,searchStops,stopOptions,render,signal,getDeviceConnectionInfo=async()=>{throw Error('Device connection info unavailable');},fetch:transport=globalThis.fetch}) {
-  const token=await readSecret('TELEGRAM_BOT_TOKEN');
-  const username=process.env.TELEGRAM_OWNER;
-  const ownerId=username === undefined ? await readSecret('TELEGRAM_OWNER_ID').catch(()=>{throw Error('Invalid Telegram configuration');}) : undefined;
-  const dir=process.env.DATA_DIR||'./data'; await mkdir(dir,{recursive:true}); const offsetFile=join(dir,'telegram-offset.json'); let offset=0;
+export function telegramConfigured() {
+  return ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_BOT_TOKEN_FILE', 'TELEGRAM_OWNER', 'TELEGRAM_OWNER_ID', 'TELEGRAM_OWNER_ID_FILE']
+    .some(name => process.env[name] !== undefined);
+}
+
+export async function loadBotConfig(dir) {
+  const token = await readSecret('TELEGRAM_BOT_TOKEN');
+  const username = process.env.TELEGRAM_OWNER;
+  const ownerId = username === undefined ? await readSecret('TELEGRAM_OWNER_ID').catch(() => { throw Error('Invalid Telegram configuration'); }) : undefined;
+  const authorized = await createOwnerAuthorization({ username, ownerId, dataDir: dir });
+  return {token, ownerId, authorized};
+}
+
+export async function runBot({botConfig,store,fetchSnapshot,searchStops,stopOptions,render,signal,getDeviceConnectionInfo=async()=>{throw Error('Device connection info unavailable');},fetch:transport=globalThis.fetch}) {
+  const dir=process.env.DATA_DIR||'./data';
+  const {token, ownerId, authorized} = botConfig ?? await loadBotConfig(dir);
+  await mkdir(dir,{recursive:true}); const offsetFile=join(dir,'telegram-offset.json'); let offset=0;
   try {const state=JSON.parse(await readFile(offsetFile,'utf8'));if(!Number.isSafeInteger(state.offset)||state.offset<0)throw Error();offset=state.offset;}catch(e){if(e.code!=='ENOENT')throw Error('Invalid polling state');}
   const api=`https://api.telegram.org/bot${token}/`, dialogs=new Map();
   async function call(method,body={},timeout=30000){const c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)c.abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(()=>c.abort(),timeout);try{const r=await transport(api+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:c.signal});const j=await r.json();if(!r.ok||!j.ok)throw Error('Telegram request failed');return j.result;}catch(e){throw Error(signal?.aborted?'Bot stopped':'Telegram request failed');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}}
   const send=(chat,text,markup)=>call('sendMessage',{chat_id:chat,text:String(text).replace(/[\x00-\x09\x0b-\x1f\x7f<>]/g,'').slice(0,3500),...(markup?{reply_markup:markup}:{})});
   const menu={keyboard:[['Departures','Image'],['Stops','Settings'],['Connect device']],resize_keyboard:true};
-  const authorized=await createOwnerAuthorization({username,ownerId,dataDir:dir});
   const validDialog=d=>{if(!d)return false;if(d.expires<=Date.now()){return false;}return true;};
   function dialog(chat,value){if(dialogs.size>=64&&!dialogs.has(chat))dialogs.delete(dialogs.keys().next().value);dialogs.set(chat,{...value,token:randomBytes(5).toString('hex'),expires:Date.now()+300000});}
   function buttons(d,actions){return{inline_keyboard:actions.map(([label,a])=>[{text:clean(label,50),callback_data:`${d.rev}:${d.token}:${a}`}])};}
