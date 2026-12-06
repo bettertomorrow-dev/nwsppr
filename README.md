@@ -15,6 +15,13 @@ timetable previews.
 An informer that presents data from different sources, such as weather,
 calendar, and currency rates, in an opinionated way.
 
+## Hardware
+
+[Buy the four-color Zectrix NOTE4C on AliExpress](https://s.click.aliexpress.com/e/_EI1xVJy)
+
+This is an affiliate link. If you buy the device through it, you help support
+upcoming videos and projects.
+
 ## Set up with a coding agent
 
 We tested flashing on one four-color NOTE4C. Before writing firmware, follow the
