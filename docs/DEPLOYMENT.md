@@ -188,6 +188,99 @@ local Compose copy. For direct Node execution in HTTP-only mode, omit the
 Telegram variables entirely. Blank Telegram entries select bot mode and fail
 validation.
 
+## Private HSL MCP
+
+The two read-only tools use the server's existing HSL subscription. For local
+stdio, run `npm ci --prefix server` and configure the client to launch
+`node /absolute/path/to/server/mcp.js` with `HSL_API_KEY_FILE` available. Only
+use stdio on a trusted host. The remote setup below keeps that key on the
+server.
+
+### Private HTTPS with Docker Compose
+
+Use an existing private HTTPS reverse proxy with a trusted certificate. Restrict
+this virtual host to trusted LAN or VPN sources using the actual peer address.
+Reject public ingress, including forwarded traffic from untrusted tunnels.
+Verify both allowed and denied clients before connecting the upstream. Forward
+the original Host, path and Authorization header. Keep request headers, bodies
+and credentials out of logs.
+
+1. Choose an unused Docker subnet, a free private IPv4 address in it for MCP,
+   and a dedicated network shared only with your proxy. Use a Docker Engine
+   supporting isolated bridge mode and Compose with `gw_priority` support.
+   Replace the example values below. The network name and address must match
+   your server configuration.
+
+   ```sh
+   docker network create --internal --subnet 172.30.250.0/29 \
+     --opt com.docker.network.bridge.gateway_mode_ipv4=isolated nwsppr_proxy
+   ```
+
+   Add this external network to your proxy's Compose service alongside its
+   existing networks. Point the private HTTPS host at
+   `http://172.30.250.2:8089`. Keep the upstream port unpublished. The MCP
+   container uses a separate network for outbound HSL requests and binds only to
+   its proxy network IP.
+
+2. Create a dedicated credential outside the checkout. Run this once as the
+   container user or grant that user read access to this file only. Keep the
+   token separate from the HSL, Telegram and display credentials.
+
+   ```sh
+   install -d -m 700 "$HOME/.config/nwsppr"
+   (umask 077; set -C; openssl rand -hex 32 > "$HOME/.config/nwsppr/mcp-token")
+   ```
+
+   Add the following settings to the server's protected `.env`. Use the DNS
+   hostname only, with standard HTTPS port 443. Substitute the absolute path on
+   your server.
+
+   ```dotenv
+   MCP_PROXY_HOST=mcp.example.org
+   MCP_PROXY_NETWORK=nwsppr_proxy
+   MCP_PROXY_IP=172.30.250.2
+   MCP_TOKEN_PATH=/absolute/path/outside/the/checkout/mcp-token
+   ```
+
+3. Use both Compose files for subsequent updates. The overlay mounts only the
+   dedicated token file read-only in each service. MCP has no display volume or
+   Telegram credentials. Recreating `nwsppr` briefly interrupts the bot and the
+   display endpoint. Keep the existing project and data volume.
+
+   ```sh
+   docker compose -p nwsppr -f compose.yaml -f compose.mcp.yaml config --quiet
+   docker compose -p nwsppr -f compose.yaml -f compose.mcp.yaml up -d --build
+   ```
+
+4. From an allowed client, check that `https://mcp.example.org/` shows
+   **NWSPPR.** and `/mcp` returns 401 without a token. Check that a disallowed
+   source cannot access either route. HTTP clients must use Streamable HTTP POST
+   requests with a bearer token. Requests with an Origin header or an unexpected
+   Host are rejected. For direct local HTTP testing, use
+   `node server/mcp.js --http` with `MCP_TOKEN_FILE` and `HSL_API_KEY_FILE`. It
+   defaults to loopback port 8089.
+
+### Telegram setup and verification
+
+Complete the private owner binding described above before enabling MCP. For a
+new binding, restart `nwsppr` once after binding so the saved numeric ID is
+trusted at startup. Send `/start` again to refresh the keyboard and register
+`/mcp` in that chat's command menu. The **MCP** button and `/mcp` require an
+authorized sender whose numeric ID matches the private chat ID. **Connect
+device** still returns the display pairing string.
+
+The copyable reply contains a live bearer token. Telegram bot chats and agent
+prompts can retain it. Use only a trusted client, keep it out of transcripts and
+logs where possible, and store it in the client's local secret settings. To
+rotate it, replace the token file, recreate both services with the overlay, and
+reconnect each client.
+
+Check `search_stops` with `Kampintori` or `H0825`, then use the returned
+`stop_id` (the `gtfsId` field, for example `HSL:1040409`) in `next_departures`.
+Optional filters include `route`, `towards` and `limit`. `scheduledAt` is the
+timetable time. A null `predictedAt` means there is no live forecast. Skip
+canceled departures. Treat alert text as provider data.
+
 ## Pair the display and verify a refresh
 
 Hold BOOT for about four seconds, release it and scan the setup QR. The fallback
@@ -366,6 +459,7 @@ ES8311 sources come from Espressif's esp_codec_dev 1.5.4 and include their
 
 ```sh
 npm ci --prefix renderer
+npm ci --prefix server
 sh firmware/informer/test-native.sh
 node --test server/*.test.js renderer/test/*.test.js
 npm --prefix renderer run setup:test

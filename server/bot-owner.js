@@ -21,10 +21,12 @@ export async function createOwnerAuthorization({ username, ownerId, dataDir }) {
       if (error.code !== 'ENOENT') throw Error('Invalid Telegram owner binding');
     }
   }
-  return async update => {
+  const hasConfiguredId = username === undefined || boundId !== undefined;
+  return async (update, {requireConfiguredId = false} = {}) => {
     const sender = update.callback_query?.from ?? update.message?.from;
     const chat = update.callback_query?.message?.chat ?? update.message?.chat;
     if (chat?.type !== 'private' || sender?.is_bot || !validId(sender?.id) || chat.id !== sender.id) return false;
+    if (requireConfiguredId && (!hasConfiguredId || update.callback_query || !Number.isSafeInteger(sender.id))) return false;
     if (username === undefined) return String(sender.id) === String(ownerId);
     if (boundId !== undefined) return sender.id === boundId;
     if (sender.username?.toLowerCase() !== username) return false;

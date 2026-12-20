@@ -28,6 +28,136 @@ export async function searchStops(query) {
   if (!Array.isArray(d.stops)) throw Error('Provider failure');
   return d.stops.filter(s => !code || String(s.code ?? '').toUpperCase() === query.trim().toUpperCase()).slice(0,20).map(publicStop);
 }
+
+const lookupFields = `${stopFields} lat lon desc platformCode`;
+const alertFields = 'alertHeaderText alertDescriptionText alertUrl effectiveStartDate effectiveEndDate';
+const lookupStop = (s) => ({
+  ...publicStop(s),
+  platform: clean(s.platformCode, 24) || null,
+  location: clean(s.desc) || null,
+  lat: s.lat ?? null,
+  lon: s.lon ?? null,
+});
+const stopCacheMs = 15 * 60 * 1000;
+let codeIndex;
+export async function lookupStops(query) {
+  if (typeof query !== 'string' || !query.trim() || query.length > 100) throw Error('Invalid search');
+  const q = query.trim();
+  if (/^HSL:[0-9]+$/i.test(q)) {
+    const { stop } = await request(`query($id:String!){stop(id:$id){${lookupFields}}}`, {
+      id: q.toUpperCase(),
+    });
+    return stop ? [lookupStop(stop)] : [];
+  }
+  if (/^[A-Za-z]?[0-9]+$/.test(q)) {
+    if (!codeIndex || Date.now() >= codeIndex.expires) {
+      const current = {
+        expires: Date.now() + stopCacheMs,
+        promise: request(`query{stops{${lookupFields}}}`, {})
+          .then((d) => {
+            if (!Array.isArray(d.stops)) throw Error('Provider failure');
+            return Map.groupBy(d.stops, (stop) => String(stop.code ?? '').toUpperCase());
+          })
+          .catch((e) => {
+            if (codeIndex === current) codeIndex = undefined;
+            throw e;
+          }),
+      };
+      codeIndex = current;
+    }
+    const index = await codeIndex.promise;
+    return (index.get(q.toUpperCase()) ?? []).map(lookupStop);
+  }
+  const { stops } = await request(`query($name:String){stops(name:$name){${lookupFields}}}`, { name: q });
+  if (!Array.isArray(stops)) throw Error('Provider failure');
+  return stops.slice(0, 20).map(lookupStop);
+}
+const secondsToIso = (t) => (Number.isFinite(t) ? new Date(t * 1000).toISOString() : null);
+const activeAlerts = (alerts, now) =>
+  (alerts ?? [])
+    .filter(
+      (a) =>
+        (!a.effectiveStartDate || a.effectiveStartDate <= now) &&
+        (!a.effectiveEndDate || a.effectiveEndDate > now),
+    )
+    .map((a) => ({
+      title: clean(a.alertHeaderText, 240),
+      description: clean(a.alertDescriptionText, 1200),
+      url: /^https?:\/\//i.test(a.alertUrl ?? '') ? clean(a.alertUrl, 500) : null,
+      startsAt: secondsToIso(a.effectiveStartDate),
+      endsAt: secondsToIso(a.effectiveEndDate),
+    }))
+    .filter((a) => a.title || a.description);
+export async function nextDepartures(gtfsId, { limit = 10, route, towards } = {}) {
+  if (typeof gtfsId !== 'string' || !/^[\w:.-]{1,80}$/.test(gtfsId)) throw Error('Invalid stop');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 30) throw Error('Invalid limit');
+  const now = Math.floor(Date.now() / 1000);
+  const { stop } = await request(
+    `query($id:String!,$count:Int!,$start:Long!){
+    stop(id:$id){${lookupFields} alerts{${alertFields}}
+      stoptimesForPatterns(startTime:$start,numberOfDepartures:$count,omitCanceled:false){
+        pattern{${patternFields} route{shortName mode alerts{${alertFields}}} stops{gtfsId name}}
+        stoptimes{serviceDay scheduledDeparture realtimeDeparture realtime realtimeState headsign trip{gtfsId}}
+      }
+    }
+  }`,
+    { id: gtfsId, count: limit, start: now },
+  );
+  if (!stop) return null;
+  if (!Array.isArray(stop.stoptimesForPatterns)) throw Error('Provider failure');
+  const departures = [],
+    seen = new Set(),
+    wantedRoute = route?.trim().toUpperCase(),
+    wantedPlace = towards?.trim().toLowerCase();
+  for (const { pattern, stoptimes } of stop.stoptimesForPatterns) {
+    const line = clean(pattern?.route?.shortName, 20);
+    if (!line || (wantedRoute && line.toUpperCase() !== wantedRoute)) continue;
+    const patternStops = pattern.stops ?? [];
+    const index = patternStops.findIndex((s) => s.gtfsId === gtfsId);
+    const downstream = index < 0 ? [] : patternStops.slice(index + 1);
+    const nextStop = clean(downstream[0]?.name) || null;
+    const matchesDownstream = wantedPlace && downstream.some((stop) =>
+      String(stop.name ?? '').toLowerCase().includes(wantedPlace),
+    );
+    const routeAlerts = activeAlerts(pattern.route?.alerts, now);
+    for (const t of stoptimes ?? []) {
+      const direction = clean(t.headsign || pattern.headsign);
+      if (wantedPlace && !matchesDownstream && !direction.toLowerCase().includes(wantedPlace)) continue;
+      if (!Number.isFinite(t.serviceDay) || !Number.isFinite(t.scheduledDeparture)) continue;
+      const scheduled = t.serviceDay + t.scheduledDeparture;
+      const status = clean(t.realtimeState, 32) || null;
+      const realtime = t.realtime === true && Number.isFinite(t.realtimeDeparture) && status !== 'CANCELED';
+      const predicted = realtime ? t.serviceDay + t.realtimeDeparture : null;
+      const departure = predicted ?? scheduled;
+      if (departure < now) continue;
+      const key = JSON.stringify([t.trip?.gtfsId ?? line, direction, scheduled]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      departures.push({
+        route: line,
+        mode: clean(pattern.route?.mode, 20) || null,
+        direction,
+        nextStop,
+        time: clock.format(new Date(departure * 1000)),
+        scheduledAt: secondsToIso(scheduled),
+        predictedAt: secondsToIso(predicted),
+        realtime,
+        status,
+        alerts: routeAlerts,
+        departure,
+      });
+    }
+  }
+  departures.sort((a, b) => a.departure - b.departure);
+  return {
+    stop: lookupStop(stop),
+    timeZone: 'Europe/Helsinki',
+    fetchedAt: secondsToIso(now),
+    alerts: activeAlerts(stop.alerts, now),
+    departures: departures.slice(0, limit).map(({ departure, ...row }) => row),
+  };
+}
+
 export async function stopOptions(gtfsId) {
   if (typeof gtfsId !== 'string' || !/^[\w:.-]{1,80}$/.test(gtfsId)) throw Error('Invalid stop');
   const d = await request(`query($id:String!){ stop(id:$id) { ${stopFields} patterns { ${patternFields} } } }`,{id:gtfsId});

@@ -45,6 +45,14 @@ You'll need a Linux host with Docker Compose, a USB data cable, 2.4 GHz Wi-Fi,
 an HSL Routing API key, and a Telegram bot token from BotFather. The deployment
 guide covers flashing, server setup, and pairing.
 
+## HSL departures for agents
+
+The optional [private MCP service](docs/DEPLOYMENT.md#private-hsl-mcp) lets an
+agent find platforms with `search_stops` and check schedules, predictions and
+alerts with `next_departures`. In your authorized private Telegram chat, use
+**MCP** or `/mcp` to get a setup prompt containing a dedicated bearer token.
+Treat the entire reply as a credential.
+
 ## Feedback
 
 Report bugs and request features in

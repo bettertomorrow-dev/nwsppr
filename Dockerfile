@@ -3,7 +3,8 @@ ARG APP_UID=1000
 ARG APP_GID=1000
 WORKDIR /app
 COPY renderer/package*.json ./renderer/
-RUN npm ci --prefix renderer && mkdir -p /data && chown ${APP_UID}:${APP_GID} /data
+COPY server/package*.json ./server/
+RUN npm ci --prefix renderer && npm ci --prefix server --omit=dev && mkdir -p /data && chown ${APP_UID}:${APP_GID} /data
 COPY --chown=pwuser:pwuser renderer ./renderer
 COPY --chown=pwuser:pwuser server ./server
 COPY --chown=pwuser:pwuser firmware/informer/connection-fixtures.json ./firmware/informer/connection-fixtures.json
