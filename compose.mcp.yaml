@@ -1,0 +1,38 @@
+services:
+  nwsppr:
+    environment:
+      MCP_PROXY_HOST: ${MCP_PROXY_HOST:?Set the private HTTPS hostname}
+      MCP_TOKEN_FILE: /run/secrets/mcp_token
+    secrets:
+      - mcp_token
+
+  nwsppr-mcp:
+    build:
+      context: .
+      args:
+        APP_UID: ${NWSPPR_UID:-1000}
+        APP_GID: ${NWSPPR_GID:-1000}
+    command: ["node", "server/mcp.js", "--http"]
+    restart: unless-stopped
+    environment:
+      HSL_API_KEY: ${HSL_API_KEY:?Set HSL_API_KEY}
+      MCP_BIND_HOST: ${MCP_PROXY_IP:?Set the MCP container IP on the private proxy network}
+      MCP_PROXY_HOST: ${MCP_PROXY_HOST:?Set the private HTTPS hostname}
+      MCP_TOKEN_FILE: /run/secrets/mcp_token
+    secrets:
+      - mcp_token
+    networks:
+      proxy:
+        ipv4_address: ${MCP_PROXY_IP}
+      egress:
+        gw_priority: 1
+
+networks:
+  proxy:
+    external: true
+    name: ${MCP_PROXY_NETWORK:?Set the private Docker network name}
+  egress: {}
+
+secrets:
+  mcp_token:
+    file: ${MCP_TOKEN_PATH:?Set the absolute path to the MCP token outside the checkout}
