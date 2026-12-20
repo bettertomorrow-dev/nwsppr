@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
@@ -138,15 +139,13 @@ test('loopback HTTP supports an MCP client and rejects browser Origin and foreig
     assert.equal(denied.status, 401);
     assert.equal(denied.headers.get('www-authenticate'), 'Bearer');
     assert.equal((await fetch(url, { headers: { origin: 'https://example.com' } })).status, 403);
-    const { request } = await import('node:http');
     const checkHost = (host, target = url) =>
       new Promise((resolve, reject) => {
-        const req = request(target, { headers: { ...auth, host } }, (res) => {
+        const req = get(target, { headers: { ...auth, host } }, (res) => {
           res.resume();
           resolve(res.statusCode);
         });
         req.on('error', reject);
-        req.end();
       });
     assert.equal(await checkHost('foreign.example'), 403);
     assert.equal(await checkHost('foreign.example', root), 403);

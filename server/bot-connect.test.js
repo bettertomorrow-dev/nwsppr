@@ -114,33 +114,32 @@ test('environment token and username authorize the configured owner end to end',
   assert.equal(sent[0].chat_id,String(owner));
 });
 
-test('/mcp reads the bearer only for the configured private owner and sends a single copyable prompt', async (t) => {
-  const dummy = 'b'.repeat(64);
+const dummy = 'b'.repeat(64);
+
+async function driveMcp(t, messages, { bound = true, botConfig, bearer = dummy } = {}) {
+  const calls = [];
   let reads = 0;
-  const sent = await drive(
-    t,
-    [
-      [
-        message(1, '/mcp', { chatType: 'group' }),
-        message(2, '/mcp', { chatType: 'supergroup' }),
-        message(3, '/mcp', { chatId: 999, from: 999, username: 'release_owner' }),
-        message(4, '/mcp', { chatId: 999 }),
-        message(5, '/mcp', { from: 999 }),
-        message(6, '/mcp', { username: 'renamed_owner' }),
-      ],
-      [],
-    ],
-    undefined,
-    owner,
-    '@release_owner',
-    {
-      bound: true,
-      read: async () => {
-        reads++;
-        return dummy;
-      },
+  const sent = await drive(t, [messages, []], async () => 'device-fixture', owner, '@release_owner', {
+    bound,
+    botConfig,
+    calls,
+    read: async () => {
+      reads++;
+      return bearer;
     },
-  );
+  });
+  return { sent, reads, calls };
+}
+
+test('/mcp reads the bearer only for the configured private owner and sends a single copyable prompt', async (t) => {
+  const { sent, reads } = await driveMcp(t, [
+    message(1, '/mcp', { chatType: 'group' }),
+    message(2, '/mcp', { chatType: 'supergroup' }),
+    message(3, '/mcp', { chatId: 999, from: 999, username: 'release_owner' }),
+    message(4, '/mcp', { chatId: 999 }),
+    message(5, '/mcp', { from: 999 }),
+    message(6, '/mcp', { username: 'renamed_owner' }),
+  ]);
   assert.equal(reads, 1);
   assert.equal(sent.length, 1);
   const [reply] = sent;
@@ -167,32 +166,17 @@ test('/mcp reads the bearer only for the configured private owner and sends a si
 });
 
 test('/mcp cannot claim ownership with only a username', async (t) => {
-  let reads = 0;
-  const sent = await drive(
+  const { sent, reads } = await driveMcp(
     t,
-    [
-      [message(1, '/mcp', { username: 'release_owner' }), message(2, 'MCP', { username: 'release_owner' })],
-      [],
-    ],
-    undefined,
-    owner,
-    '@release_owner',
-    {
-      read: async () => {
-        reads++;
-        return 'd'.repeat(64);
-      },
-    },
+    [message(1, '/mcp', { username: 'release_owner' }), message(2, 'MCP', { username: 'release_owner' })],
+    { bound: false },
   );
   assert.equal(reads, 0);
   assert.deepEqual(sent, []);
 });
 
 test('/mcp fails without exposing malformed secret material', async (t) => {
-  const sent = await drive(t, [[message(1, '/mcp')], []], undefined, owner, '@release_owner', {
-    bound: true,
-    read: async () => 'invalid-private-material',
-  });
+  const { sent } = await driveMcp(t, [message(1, '/mcp')], { bearer: 'invalid-private-material' });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].text, 'Update failed. Check the server and try again.');
 });
@@ -210,42 +194,29 @@ test('MCP button and command share the bot authorization and the same private re
     },
   };
   const privateUser = { chatId: second, from: second };
-  let reads = 0;
-  const sent = await drive(
+  const { sent, reads } = await driveMcp(
     t,
     [
-      [
-        message(1, 'MCP'),
-        message(2, 'MCP', privateUser),
-        message(3, '/mcp', privateUser),
-        message(4, 'MCP', { chatId: 999, from: 999 }),
-        message(5, 'MCP', { chatId: owner, from: second }),
-        message(6, '/mcp', { chatId: second, from: owner }),
-        message(7, 'MCP', { ...privateUser, chatType: 'group' }),
-        message(8, '/mcp', { ...privateUser, chatType: 'supergroup' }),
-        {
-          update_id: 9,
-          callback_query: {
-            id: 'test',
-            from: { id: second },
-            message: { chat: { id: second, type: 'private' }, text: 'MCP' },
-            data: '/mcp',
-          },
+      message(1, 'MCP'),
+      message(2, 'MCP', privateUser),
+      message(3, '/mcp', privateUser),
+      message(4, 'MCP', { chatId: 999, from: 999 }),
+      message(5, 'MCP', { chatId: owner, from: second }),
+      message(6, '/mcp', { chatId: second, from: owner }),
+      message(7, 'MCP', { ...privateUser, chatType: 'group' }),
+      message(8, '/mcp', { ...privateUser, chatType: 'supergroup' }),
+      {
+        update_id: 9,
+        callback_query: {
+          id: 'test',
+          from: { id: second },
+          message: { chat: { id: second, type: 'private' }, text: 'MCP' },
+          data: '/mcp',
         },
-        message(10, 'MCP', { chatId: String(second), from: String(second) }),
-      ],
-      [],
-    ],
-    undefined,
-    owner,
-    undefined,
-    {
-      botConfig,
-      read: async () => {
-        reads++;
-        return 'd'.repeat(64);
       },
-    },
+      message(10, 'MCP', { chatId: String(second), from: String(second) }),
+    ],
+    { botConfig },
   );
   assert.equal(reads, 3);
   assert.deepEqual(
@@ -257,34 +228,15 @@ test('MCP button and command share the bot authorization and the same private re
 });
 
 test('MCP keyboard uses an existing trusted binding and preserves device pairing', async (t) => {
-  let reads = 0;
-  const calls = [];
-  const sent = await drive(
-    t,
-    [
-      [
-        message(1, '/start'),
-        message(2, 'MCP'),
-        message(3, 'Connect device'),
-        message(4, 'MCP', { from: 999, chatId: 999, username: 'release_owner' }),
-        message(5, 'MCP', { chatType: 'group' }),
-        message(6, '/start', { chatType: 'group' }),
-        message(7, '/start', { from: 999, chatId: 999 }),
-      ],
-      [],
-    ],
-    async () => 'device-fixture',
-    owner,
-    '@release_owner',
-    {
-      bound: true,
-      calls,
-      read: async () => {
-        reads++;
-        return 'e'.repeat(64);
-      },
-    },
-  );
+  const { sent, reads, calls } = await driveMcp(t, [
+    message(1, '/start'),
+    message(2, 'MCP'),
+    message(3, 'Connect device'),
+    message(4, 'MCP', { from: 999, chatId: 999, username: 'release_owner' }),
+    message(5, 'MCP', { chatType: 'group' }),
+    message(6, '/start', { chatType: 'group' }),
+    message(7, '/start', { from: 999, chatId: 999 }),
+  ]);
   assert.equal(reads, 1);
   assert.equal(sent.length, 3);
   assert.deepEqual(sent[0].reply_markup.keyboard, [
@@ -307,19 +259,10 @@ test('MCP keyboard uses an existing trusted binding and preserves device pairing
 });
 
 test('a username claimed during this session cannot unlock the MCP bearer', async (t) => {
-  let reads = 0;
-  const sent = await drive(
+  const { sent, reads } = await driveMcp(
     t,
-    [[message(1, '/start', { username: 'release_owner' }), message(2, 'MCP'), message(3, '/mcp')], []],
-    undefined,
-    owner,
-    '@release_owner',
-    {
-      read: async () => {
-        reads++;
-        return 'd'.repeat(64);
-      },
-    },
+    [message(1, '/start', { username: 'release_owner' }), message(2, 'MCP'), message(3, '/mcp')],
+    { bound: false },
   );
   assert.equal(reads, 0);
   assert.equal(sent.length, 1);

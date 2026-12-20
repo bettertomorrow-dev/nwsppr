@@ -56,14 +56,7 @@ export async function lookupStops(query) {
         promise: request(`query{stops{${lookupFields}}}`, {})
           .then((d) => {
             if (!Array.isArray(d.stops)) throw Error('Provider failure');
-            const byCode = new Map();
-            for (const stop of d.stops) {
-              const code = String(stop.code ?? '').toUpperCase();
-              if (!code) continue;
-              if (!byCode.has(code)) byCode.set(code, []);
-              byCode.get(code).push(lookupStop(stop));
-            }
-            return byCode;
+            return Map.groupBy(d.stops, (stop) => String(stop.code ?? '').toUpperCase());
           })
           .catch((e) => {
             if (codeIndex === current) codeIndex = undefined;
@@ -73,7 +66,7 @@ export async function lookupStops(query) {
       codeIndex = current;
     }
     const index = await codeIndex.promise;
-    return index.get(q.toUpperCase()) ?? [];
+    return (index.get(q.toUpperCase()) ?? []).map(lookupStop);
   }
   const { stops } = await request(`query($name:String){stops(name:$name){${lookupFields}}}`, { name: q });
   if (!Array.isArray(stops)) throw Error('Provider failure');
@@ -123,19 +116,13 @@ export async function nextDepartures(gtfsId, { limit = 10, route, towards } = {}
     const index = patternStops.findIndex((s) => s.gtfsId === gtfsId);
     const downstream = index < 0 ? [] : patternStops.slice(index + 1);
     const nextStop = clean(downstream[0]?.name) || null;
+    const matchesDownstream = wantedPlace && downstream.some((stop) =>
+      String(stop.name ?? '').toLowerCase().includes(wantedPlace),
+    );
     const routeAlerts = activeAlerts(pattern.route?.alerts, now);
     for (const t of stoptimes ?? []) {
       const direction = clean(t.headsign || pattern.headsign);
-      if (
-        wantedPlace &&
-        !direction.toLowerCase().includes(wantedPlace) &&
-        !downstream.some((s) =>
-          String(s.name ?? '')
-            .toLowerCase()
-            .includes(wantedPlace),
-        )
-      )
-        continue;
+      if (wantedPlace && !matchesDownstream && !direction.toLowerCase().includes(wantedPlace)) continue;
       if (!Number.isFinite(t.serviceDay) || !Number.isFinite(t.scheduledDeparture)) continue;
       const scheduled = t.serviceDay + t.scheduledDeparture;
       const status = clean(t.realtimeState, 32) || null;
